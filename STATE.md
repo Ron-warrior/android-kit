@@ -31,45 +31,54 @@ Parashurama:
 ## Tests
 
 `bash tests/selftest.sh` passes on 2027-01-01 (Ubuntu 24.04, bash/coreutils
-only). It covers syntax, version parse/bump/set/check/Cargo sync,
-keystore-from-env permissions/escaping/secret redaction/failures, fake-toolchain
-apk builds (release rust-lib, debug engine, rust-bin, multi-ABI, root Gradle
-project, missing NDK), base64 signing inside apk-build including temp cleanup,
-apk-publish create/upload/defaults/failures with a stub `gh`, and workflow
-sanity checks. No real Android SDK, JDK, Rust, Gradle or `gh` is used here.
+only; 12 `ok:` checks). It covers syntax, version parse/bump/set/check/Cargo
+sync, keystore-from-env permissions/escaping/secret redaction/failures,
+fake-toolchain apk builds (release rust-lib, debug engine, rust-bin, multi-ABI,
+root Gradle project, missing NDK), base64 signing inside apk-build including
+temp cleanup, apk-publish create/upload/defaults/failures with a stub `gh`, and
+workflow sanity checks. No real Android SDK, JDK, Rust, Gradle or `gh` is used
+here; the real CI proofs below exercise the kit at pinned revision
+`30e07d3529932f73fcf9513293df6d32c514d463` (remote kit head `75b0f55`; local
+selftest head `7e2cf55`).
 
-## Adopters
+## Adopters and real CI proofs
 
-All four apps call android-kit pinned at
-`30e07d3529932f73fcf9513293df6d32c514d463`:
-
-- **rusk** (final head `220497d`): `scripts/android-kit.sh` fetches/caches the
-  pinned kit; `scripts/build_android.sh` calls
-  `apk-build.sh --app rusk --rust-lib rusk --api 26 --mode release --out dist`;
-  duplicate `apk-build.sh`, `apk-publish.sh`, `version.sh` and
-  `LICENSE.android-kit` are deleted. `.github/workflows/check.yml` and
-  `release-apk.yml` call the wrapper. `scripts/selftest.sh` passed with a local
-  kit and a fresh pinned fetch; no Android SDK/NDK build was run here.
-- **glint** (final head `8007b24`): `scripts/android-kit.sh` fetch/cache wrapper;
-  `scripts/apk-build.sh` wraps kit build and keeps QNN staging local (API 29,
-  `--engine`, `--prebuilt-jni`); `scripts/version.sh` and `apk-publish.sh`
-  deleted. `scripts/selftest.sh` passed including fresh pinned fetch.
-  `.github/workflows/build.yml` and `release.yml` use the kit signing and
-  publish helpers.
-- **PocoCast** (final head `2765854`): `scripts/android-kit.sh` fetch/cache
-  wrapper; `.github/workflows/build.yml` calls it for build, version and
-  publish (committed debug keystore, signing `none`); `scripts/bootstrap.sh`
-  stays local. Wrapper tested against a fresh pinned archive (version 0.5.5,
-  code 21); no SDK/Gradle build here.
-- **Parashurama** (final head `817a84a`): `scripts/android-kit.sh`,
-  `scripts/build-android.sh`, `scripts/publish-android.sh` (`--rust-lib
-  parashurama --manifest-path native/Cargo.toml --abis arm64-v8a,x86_64
-  --keystore-env RELEASE --out out`); Gradle accepts RELEASE_* and kit names;
-  cached signing key and prerelease naming kept. A fake-toolchain test covered
-  both ABIs, signing env mapping, APK + sha256 and publish; no real SDK/NDK
-  build here.
+- **PocoCast**: pinned at `30e07d3529932f73fcf9513293df6d32c514d463`. Real CI
+  run `53104564536` (`Build APK`, head `2765854`) succeeded; release `v0.5.5`
+  asset `PocoCast-0.5.5.apk` is 23,783,342 bytes, SHA-256
+  `7aa473e45750ff1e599a441889371f5b37a99246056afeec19915dc641669154`.
+  No adopter changes were needed.
+- **glint**: pinned at `30e07d3529932f73fcf9513293df6d32c514d463`. Real CI run
+  `53109597784` (`build.yml` workflow_dispatch, head `f9d30e1`) succeeded:
+  engine tests, build selftest, Android engine build, release signing key
+  decode, APK build/signing, signature check and artifact upload all passed.
+  APK artifact is 14,594,203 bytes (SHA-256
+  `e2234c98b8a953db40baa93ec047751c8c1736866d4ecf31e54b5ca8ac46d188`). Full glint tests
+  pass after fixing the pre-existing tune test: 22 glint-core + 18 glint tests
+  pass (local commit `6a25b61`, pushed as `f9d30e1`). No workflow changes were
+  needed.
+- **rusk**: `.github/workflows/android-apk.yml` added in
+  `ff3852fb35a4b00b0ba6a359ae7c4178a9b443b3` (docs updated for the workflow).
+  Real CI run `53109573713` on head `ff3852f` completed `success`;
+  job `Build release APK` passed, including `Build the release APK through
+  android-kit`, `Verify the APK signature and record size and SHA-256`, and
+  `Upload the APK artifact`. When `RUSK_KEYSTORE_*` secrets are unset, the kit
+  falls back to debug signing; the run's `apksigner verify` step passed (valid
+  signature) and the `dist/rusk-0.2.0.apk` artifact was uploaded. Release-key
+  signing is not proven and needs Rohan to set the
+  `RUSK_KEYSTORE_BASE64`/password/alias/key-password secrets.
+- **Parashurama**: workflow `android.yml` fixed in
+  `c28b5e7f9750deb71b8cefa0a9d83f5e9f3721ea` (local equivalent `63b9726`:
+  explicit Rust targets, hardened NDK detection checking API 26 clang wrappers).
+  Real CI run `53109574616` on head `c28b5e7` completed `success`:
+  release signing key restored, `Build the APK`, `Name the APK`, `Upload the
+  APK` and `Publish a release with the APK` all passed (release-signed APK
+  published). An older duplicate run `53109482838` (docs push, pre-fix
+  workflow) also completed `success`.
 
 ## Commits
 
-Pushed to main; see `git log --oneline` for the small topical commits. Final
-head: `30e07d3529932f73fcf9513293df6d32c514d463` (reusable workflow added).
+Small topical commits are listed by `git log --oneline`; kit code was unchanged
+in the 2027-01-01 proof round (`30e07d3529932f73fcf9513293df6d32c514d463`
+pinned by adopters; proof-time remote kit head `75b0f55`, local selftest head
+`7e2cf55`).
