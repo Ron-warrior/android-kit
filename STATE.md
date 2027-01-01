@@ -23,6 +23,11 @@ Parashurama:
   custom variable names, no secret output.
 - `bin/apk-publish.sh`: `gh` release create/upload `--clobber`, asset
   `<App>-<version>.apk`, title/notes/draft/prerelease options, SHA-256 print.
+- `bin/apk-verify.sh`: locate `apksigner` in the newest SDK build-tools folder,
+  run `verify --verbose --print-certs`, read `V2 Signer:` or `Signer #1`
+  certificate SHA-256 digests (colons/case normalized), optionally fail on an
+  expected digest mismatch, print size/SHA-256 and append an `### APK artifact`
+  markdown summary with `--summary-file`.
 - `.github/workflows/android-release.yml`: reusable `workflow_call` workflow
   with SDK/NDK/Rust setup, keystore decoding from secrets, artifact upload,
   optional release publish, and version/apk/sha256 outputs.
@@ -31,12 +36,14 @@ Parashurama:
 ## Tests
 
 `bash tests/selftest.sh` passes on 2027-01-01 (Ubuntu 24.04, bash/coreutils
-only; 12 `ok:` checks). It covers syntax, version parse/bump/set/check/Cargo
+only; 13 `ok:` checks). It covers syntax, version parse/bump/set/check/Cargo
 sync, keystore-from-env permissions/escaping/secret redaction/failures,
 fake-toolchain apk builds (release rust-lib, debug engine, rust-bin, multi-ABI,
 root Gradle project, missing NDK), base64 signing inside apk-build including
-temp cleanup, apk-publish create/upload/defaults/failures with a stub `gh`, and
-workflow sanity checks. No real Android SDK, JDK, Rust, Gradle or `gh` is used
+temp cleanup, apk-publish create/upload/defaults/failures with a stub `gh`,
+apk-verify with a fake apksigner (V2 Signer and Signer #1 formats, newest
+build-tools selection, expected digest mismatch, missing digest and missing
+apksigner failures, markdown summary append), and workflow sanity checks. No real Android SDK, JDK, Rust, Gradle or `gh` is used
 here; the real CI proofs below exercise the kit at pinned revision
 `30e07d3529932f73fcf9513293df6d32c514d463` (remote kit head `75b0f55`; local
 selftest head `7e2cf55`).

@@ -24,6 +24,7 @@ done
 bash "$ROOT/bin/version.sh" --help >/dev/null 2>&1 || true
 bash "$ROOT/bin/apk-build.sh" --help | grep -q -- '--rust-bin'
 bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--prerelease'
+bash "$ROOT/bin/apk-verify.sh" --help | grep -q -- '--expected-cert-sha256'
 bash "$ROOT/bin/keystore-from-env.sh" --help >/dev/null 2>&1 || true
 ok "syntax and help"
 
@@ -388,6 +389,75 @@ expect_fail "publish without gh" env PATH="$tmp/no-gh-bin" \
 expect_fail "publish missing notes file" env PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/never.log" \
     bash "$ROOT/bin/apk-publish.sh" --app X --version 1.0.0 --tag v1.0.0 --file "$tmp/PocoCast-0.5.5.apk" --notes-file "$tmp/nope.md"
 ok "apk-publish"
+
+# ---- apk-verify with fake apksigner --------------------------------------
+mkdir -p "$tmp/verify-sdk/build-tools/34.0.0" "$tmp/verify-sdk/build-tools/35.0.0" "$tmp/no-sdk"
+cat > "$tmp/verify-sdk/build-tools/34.0.0/apksigner" <<'EOF'
+#!/usr/bin/env bash
+echo "Signer #1 certificate SHA-256 digest: 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
+exit 0
+EOF
+cat > "$tmp/verify-sdk/build-tools/35.0.0/apksigner" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "${1:-}" = verify ] && [ "${2:-}" = --verbose ] && [ "${3:-}" = --print-certs ] || exit 2
+echo "Verifies"
+echo "Verified using v2 scheme (APK Signature Scheme v2): true"
+if [ "${FAKE_APKSIGNER_FORMAT:-v2}" = v2 ]; then
+    echo "V2 Signer: certificate SHA-256 digest: ${FAKE_APK_DIGEST:-9A:06:30:2F:72:0B:AA:40:F7:A7:F5:54:B9:D1:16:90:17:8B:C9:18:2B:1B:56:F9:2E:19:54:A1:91:8F:3A:33}"
+    echo "V2 Signer: certificate DN: CN=Glint"
+else
+    echo "Signer #1 certificate DN: CN=Rusk"
+    echo "Signer #1 certificate SHA-256 digest: ${FAKE_APK_DIGEST:-9A:06:30:2F:72:0B:AA:40:F7:A7:F5:54:B9:D1:16:90:17:8B:C9:18:2B:1B:56:F9:2E:19:54:A1:91:8F:3A:33}"
+fi
+if [ "${FAKE_APKSIGNER_FAIL:-0}" = 1 ]; then exit 1; fi
+EOF
+chmod +x "$tmp/verify-sdk/build-tools/34.0.0/apksigner" "$tmp/verify-sdk/build-tools/35.0.0/apksigner"
+printf 'signed-apk-bytes' > "$tmp/verify.apk"
+verify_sha=$(sha256sum "$tmp/verify.apk" | awk '{print $1}')
+verify_digest=9a06302f720baa40f7a7f554b9d11690178bc9182b1b56f92e1954a1918f3a33
+
+# V2 Signer format, newest build-tools selected, expected digest compared
+# with case/colon normalization, summary appended to an existing file.
+printf 'existing summary line\n' > "$tmp/verify-summary.md"
+ANDROID_HOME="$tmp/verify-sdk" FAKE_APKSIGNER_FORMAT=v2 \
+    bash "$ROOT/bin/apk-verify.sh" --apk "$tmp/verify.apk" \
+    --expected-cert-sha256 "9A06302F720BAA40F7A7F554B9D11690178BC9182B1B56F92E1954A1918F3A33" \
+    --summary-file "$tmp/verify-summary.md" > "$tmp/verify-v2.out" 2> "$tmp/verify-v2.err"
+grep -q 'V2 Signer: certificate SHA-256 digest:' "$tmp/verify-v2.out"
+grep -q '^size: 16 bytes$' "$tmp/verify-v2.out"
+grep -q "^sha256: $verify_sha$" "$tmp/verify-v2.out"
+grep -q "^signer certificate sha256: $verify_digest$" "$tmp/verify-v2.out"
+grep -q '^existing summary line$' "$tmp/verify-summary.md"
+grep -q '^### APK artifact$' "$tmp/verify-summary.md"
+grep -q '^- APK: `verify.apk`$' "$tmp/verify-summary.md"
+grep -q '^- Size: 16 bytes$' "$tmp/verify-summary.md"
+grep -q "^- SHA-256: \`$verify_sha\`$" "$tmp/verify-summary.md"
+grep -q "^- Signer certificate SHA-256: \`$verify_digest\`$" "$tmp/verify-summary.md"
+
+# Older Signer #1 format without --expected or --summary-file.
+ANDROID_HOME="$tmp/verify-sdk" FAKE_APKSIGNER_FORMAT=v1 \
+    bash "$ROOT/bin/apk-verify.sh" --apk "$tmp/verify.apk" > "$tmp/verify-v1.out" 2> "$tmp/verify-v1.err"
+grep -q 'Signer #1 certificate SHA-256 digest:' "$tmp/verify-v1.out"
+grep -q "^signer certificate sha256: $verify_digest$" "$tmp/verify-v1.out"
+
+# Mismatched expected digest must fail.
+expect_fail "apk-verify digest mismatch" env ANDROID_HOME="$tmp/verify-sdk" \
+    bash "$ROOT/bin/apk-verify.sh" --apk "$tmp/verify.apk" \
+    --expected-cert-sha256 "$(printf '0%.0s' {1..64})"
+# Missing digest line must fail even when apksigner exits 0.
+cat > "$tmp/verify-sdk/build-tools/35.0.0/apksigner" <<'EOF'
+#!/usr/bin/env bash
+echo "Verified using v2 scheme: true"
+exit 0
+EOF
+chmod +x "$tmp/verify-sdk/build-tools/35.0.0/apksigner"
+expect_fail "apk-verify missing digest" env ANDROID_HOME="$tmp/verify-sdk" \
+    bash "$ROOT/bin/apk-verify.sh" --apk "$tmp/verify.apk"
+# Missing build-tools/apksigner must fail clearly.
+expect_fail "apk-verify missing apksigner" env ANDROID_HOME="$tmp/no-sdk" \
+    bash "$ROOT/bin/apk-verify.sh" --apk "$tmp/verify.apk"
+ok "apk-verify"
 
 # ---- reusable workflow sanity --------------------------------------------
 WF="$ROOT/.github/workflows/android-release.yml"

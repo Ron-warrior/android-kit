@@ -25,6 +25,9 @@ Actions workflow so a fix lands in all of them.
 - `bin/apk-publish.sh` - attach the APK to a GitHub release as
   `<App>-<version>.apk` with `gh` (create when missing, otherwise upload with
   `--clobber`).
+- `bin/apk-verify.sh` - find `apksigner` in the newest SDK build-tools folder,
+  verify the APK, check an optional expected signer certificate SHA-256 digest,
+  print the APK size/SHA-256 and append a markdown summary.
 - `.github/workflows/android-release.yml` - reusable `workflow_call` workflow
   that checks out this kit at a pinned `kit-ref`, installs JDK 17, the Android
   SDK and NDK, Rust targets, decodes the signing key, builds, uploads an
@@ -160,6 +163,22 @@ bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 \
 
 Uses `gh` with `GH_TOKEN`. Creates the release if the tag has none, otherwise
 uploads with `--clobber`. Prints the asset size and SHA-256.
+
+### Verify
+
+```sh
+# rusk / glint style: verify signature, optionally pin the expected cert digest
+bin/apk-verify.sh --apk dist/rusk-0.2.0.apk \
+    --expected-cert-sha256 9a06302f720baa40f7a7f554b9d11690178bc9182b1b56f92e1954a1918f3a33 \
+    --summary-file "$GITHUB_STEP_SUMMARY"
+```
+
+Finds `apksigner` under `${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}/build-tools/*`
+(sorted by version, newest last). Accepts `V2 Signer:` and `Signer #1`
+certificate SHA-256 digest lines; colons and case are ignored when comparing
+`--expected-cert-sha256`. Prints the full `apksigner verify --verbose --print-certs`
+output plus the APK path, byte size, SHA-256 and normalized signer digest.
+`--summary-file` appends a short `### APK artifact` markdown block.
 
 ### Reusable workflow
 
