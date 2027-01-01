@@ -8,7 +8,7 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
-Used by: rusk, glint, PocoCast, Parashurama.
+Used by: rusk at b20b2594e8351e0a4d8c7d4d43c85984aae46186, glint, PocoCast and Parashurama at 21bb9b7bbc22fde984e85f4a86c54d960ffb32e2.
 
 ## Use this in 3 steps
 
