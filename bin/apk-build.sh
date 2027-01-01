@@ -251,7 +251,7 @@ if [ -z "$GRADLE_BIN" ]; then
     fi
 fi
 echo "building $APP $VERSION ($MODE)"
-( cd "$GRADLE_DIR" && "$GRADLE_BIN" --no-daemon "$TASK" )
+( cd "$GRADLE_DIR" && "$GRADLE_BIN" --no-daemon --build-cache "$TASK" )
 
 APK_DIR="$GRADLE_DIR/app/build/outputs/apk/$MODE"
 SRC="$APK_DIR/app-$MODE.apk"

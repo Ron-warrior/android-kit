@@ -28,14 +28,21 @@ Actions workflow so a fix lands in all of them.
 - `bin/apk-verify.sh` - find `apksigner` in the newest SDK build-tools folder,
   verify the APK, check an optional expected signer certificate SHA-256 digest,
   print the APK size/SHA-256 and append a markdown summary.
+- `bin/release-readiness.sh` - release gate before upload or publish: verifies
+  the APK and its signer certificate (optional expected SHA-256), checks the
+  Gradle `targetSdk` against an expected or minimum value, and requires
+  `versionCode` to be higher than the last release (by tag or explicit code).
+  `--allow-rebuild-current` accepts an unchanged version already released and
+  marks it `new_release=false`, so CI can build it without publishing again.
 - `.github/workflows/android-release.yml` - reusable `workflow_call` workflow
   that checks out this kit at a pinned `kit-ref`, installs JDK 17, the Android
-  SDK and NDK, Rust targets, decodes the signing key, builds, uploads an
-  artifact and optionally publishes a release. Outputs `version`, `apk` and
-  `sha256`.
+  SDK and NDK, Rust targets, decodes the signing key, caches Gradle and Cargo,
+  builds, runs release readiness, uploads an artifact and optionally publishes
+  a release. Outputs `version`, `apk` and `sha256`.
 - `tests/selftest.sh` - tests that need no Android tools, JDK, Rust or `gh`.
   Fake toolchains on `PATH` exercise builds, multi-ABI, naming, checksums,
-  signing env handling, secret redaction and release publishing.
+  signing env handling, secret redaction, APK verification, release readiness
+  and release publishing.
 
 ## What does not belong here
 
@@ -164,6 +171,32 @@ bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 \
 Uses `gh` with `GH_TOKEN`. Creates the release if the tag has none, otherwise
 uploads with `--clobber`. Prints the asset size and SHA-256.
 
+### Release readiness
+
+Run before uploading or publishing a release:
+
+```sh
+last_tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
+args=(--app glint --apk dist/glint-0.3.6.apk \
+      --gradle-file android/app/build.gradle.kts \
+      --expected-target-sdk 35 \
+      --expected-cert-sha256 9a06302f720baa40f7a7f554b9d11690178bc9182b1b56f92e1954a1918f3a33 \
+      --summary-file "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT")
+if [ -n "$last_tag" ]; then args+=(--last-release-tag "$last_tag"); else args+=(--first-release); fi
+bin/release-readiness.sh "${args[@]}"
+```
+
+Checks: signing certificate present and APK verified (through `apk-verify.sh`),
+`targetSdk` equals `--expected-target-sdk` and/or is at least
+`--min-target-sdk`, and `versionCode` is higher than the last release (read
+from the Gradle file at `--last-release-tag`, or `--last-version-code`). For a
+normal push build of an already released version, add `--allow-rebuild-current`:
+it passes only when both `versionName` and `versionCode` match the last release
+and writes `new_release=false` for the publish step. Failures print a clear
+reason and exit non-zero. `--github-output` writes `version_name`,
+`version_code`, `target_sdk`, `cert_sha256`, `last_version_code`,
+`new_release` and `result`.
+
 ### Verify
 
 ```sh
@@ -199,6 +232,7 @@ jobs:
       platform: "36"
       build-tools: 36.0.0
       keystore-prefix: GLINT
+      min-target-sdk: "33"
       publish: true
     secrets:
       KEYSTORE_BASE64: ${{ secrets.GLINT_KEYSTORE_BASE64 }}
@@ -212,12 +246,27 @@ Workflow inputs include `mode`, `gradle-dir`, `version-file`, `rust-lib`,
 `manifest-path`, `abis`, `api`, `keystore-prefix`, `signing`
 (`auto`/`required`/`none`), `platform`, `build-tools`, `ndk-version`,
 `kit-ref`, `out`, `upload-artifact`, `publish`, `release-tag`,
-`release-title`, `notes-file`, `draft` and `prerelease`. Secrets are
+`release-title`, `notes-file`, `draft`, `prerelease`, `cache`,
+`readiness`, `target-sdk`, `min-target-sdk`, `expected-cert-sha256` and
+`allow-rebuild-current`. With `cache: true` (default) the workflow caches
+`~/.gradle/{caches,wrapper}` with `actions/cache@v4` and, for Rust builds,
+Cargo with `Swatinem/rust-cache@v2` in the workspace `target` folder (the
+workflow sets `CARGO_TARGET_DIR` there). With `readiness: true` (default) it
+runs `release-readiness.sh` after the build and before upload/publish;
+`target-sdk` defaults to `0` (skips the exact check) and `min-target-sdk`
+defaults to `33`, so the default policy fails a release below target SDK 33.
+Set `target-sdk` for an exact match and/or raise `min-target-sdk` per app.
+`allow-rebuild-current` defaults to `false`; when readiness marks an existing
+release as `new_release=false`, the publish step is skipped. Publishing still
+requires `publish: true` and (unless readiness is disabled) `new_release=true`.
+Secrets are
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`
 (all optional with `signing: auto`). The workflow passes
 `--extra-prefix <keystore-prefix>` to the helper so the app's Gradle env names
 work unchanged. A `signing: none` app such as PocoCast (which commits its own
-debug keystore) skips decoding entirely.
+debug keystore) skips decoding entirely. `apk-build.sh` also passes Gradle
+`--build-cache` so the cached `~/.gradle/caches` includes task outputs as well
+as dependencies.
 
 ## Adopting it in an app repo
 
