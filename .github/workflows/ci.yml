@@ -11,3 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/selftest.sh
+
+  head:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report kit head commit
+        run: 'echo "kit head commit: $(git rev-parse HEAD)"'
