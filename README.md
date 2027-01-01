@@ -8,6 +8,43 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
+## Use this in 3 steps
+
+1. Get the kit at a pinned commit (or check out the same commit in CI):
+
+   ```sh
+   git clone https://github.com/Ron-warrior/android-kit /tmp/android-kit
+   git -C /tmp/android-kit checkout e598e78b18b7c5af5fd93b0703929ed5335c7b93
+   ```
+
+2. From your app repository root, build the release APK:
+
+   ```sh
+   /tmp/android-kit/bin/apk-build.sh --app MyApp --mode release
+   ```
+
+   Add `--rust-lib <crate>` or `--rust-bin <bin>` for Rust apps, and
+   `--gradle-dir .` for a Gradle project at the repository root.
+
+3. Verify the APK and pass the release gate before publishing:
+
+   ```sh
+   v=$(/tmp/android-kit/bin/version.sh name android/app/build.gradle)
+   /tmp/android-kit/bin/apk-verify.sh --apk "dist/MyApp-$v.apk"
+   /tmp/android-kit/bin/release-readiness.sh --app MyApp \
+     --apk "dist/MyApp-$v.apk" --gradle-file android/app/build.gradle \
+     --expected-target-sdk 34 --first-release
+   /tmp/android-kit/bin/apk-publish.sh --app MyApp --version "$v" \
+     --tag "v$v" --file "dist/MyApp-$v.apk"
+   ```
+
+   Use your `.gradle` or `.gradle.kts` file path in the commands above. After
+   the first release, replace `--first-release` with
+   `--last-release-tag vX.Y.Z`; add `--allow-rebuild-current` to rebuild an
+   existing version. In CI, call
+   `Ron-warrior/android-kit/.github/workflows/android-release.yml@e598e78b18b7c5af5fd93b0703929ed5335c7b93`
+   with `app: MyApp`, `mode: release` and `publish: true`.
+
 ## What is in it
 
 - `bin/version.sh` - read, bump or check `versionName`/`versionCode` from
