@@ -100,18 +100,17 @@ All four adopters now pin `f979299909a5bfa73f4440910aeff7172e909261`.
 
 ### Round 2 / round 1 historical evidence (older kit revs)
 
-- Round 2 kit rev `49f73ba...`: PocoCast CI `53104564536` (round 1, rev
-  `30e07d3...`), Parashurama `53123053506`, rusk `53123053894` (signed APK,
-  signer cert SHA-256 `78a2af...728003`, APK 12,389,518 bytes), glint
-  `53123053828`.
-- Round 1 glint CI `53109597784`, rusk `53109573713`, Parashurama
-  `53109574616`.
+- Round 2 kit rev `49f73ba2f3302371f8f32758f92091394965f80a`: Parashurama
+  CI `53123053506`, rusk `53123053894` (signed APK, signer cert SHA-256
+  `78a2af...728003`, APK 12,389,518 bytes), glint `53123053828`.
+- Round 1 kit rev `30e07d3529932f73f9532c514d463`: PocoCast CI `53104564536`,
+  glint `53109597784`, rusk `53109573713`, Parashurama `53109574616`.
 
 ## Commits
 
 - Round 3 kit commit: `f979299909a5bfa73f4440910aeff7172e909261` (local
   `20fcd50`) - `bin/release-readiness.sh`, cache/readiness workflow, selftest
   and README updates. Local workflow commit `69e1ea2`.
-- Round 2 kit commit: `49f73ba2f3302371f8f327920138c7e0e3d2c4e1a` - shared
+- Round 2 kit commit: `49f73ba2f3302371f8f32758f92091394965f80a` - shared
   `apk-verify.sh` and fake-apksigner selftests.
 - Round 1 kit commits: `7e2cf55`, `e274d32`, `d22516b`, `7a3e985`.
