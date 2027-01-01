@@ -1,4 +1,4 @@
-name: Create Round 5 workflow commit
+name: Create Round 5 workflow blobs
 
 on:
   push:
@@ -10,39 +10,20 @@ permissions:
   contents: write
 
 jobs:
-  commit:
+  blobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create commit via Git Data API
+      - name: Create blobs
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE_URL: 'https://paste.rs/Ql2Nm'
-          COMMIT_MSG: 'Add android-kit Round 5 workflow and CI trigger'
-          FILES: |
-            .github/workflows/android-release.yml
-            .github/workflows/ci.yml
         run: |
           set -euo pipefail
           curl -fsSL --retry 10 --retry-all-errors --retry-delay 5 "$BUNDLE_URL" | base64 -d | tar -xzf - -C .
-          base_sha="$(git rev-parse HEAD)"
-          export BASE_TREE="$(git rev-parse HEAD^{tree})"
-          tree_json="$(mktemp)"
-          python3 - "$tree_json" <<'PY'
-          import json, os, sys
-          entries = []
-          for line in os.environ['FILES'].splitlines():
-              p = line.strip()
-              if not p:
-                  continue
-              with open(p, 'r', encoding='utf-8') as f:
-                  entries.append({"path": p, "mode": "100644", "type": "blob", "content": f.read()})
-          entries.append({"path": ".github/workflows/apply-patch.yml", "mode": "100644", "type": "blob", "sha": None})
-          json.dump({"base_tree": os.environ['BASE_TREE'], "tree": entries}, open(sys.argv[1], 'w'))
-          PY
-          new_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --input "$tree_json" --jq .sha)
-          payload=$(jq -n --arg msg "$COMMIT_MSG" --arg tree "$new_tree" --arg parent "$base_sha" \
-            '{message:$msg,tree:$tree,parents:[$parent],author:{name:"Ron-warrior",email:"101867299+Ron-warrior@users.noreply.github.com"},committer:{name:"Ron-warrior",email:"101867299+Ron-warrior@users.noreply.github.com"}}')
-          new_commit=$(printf '%s' "$payload" | gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq .sha)
-          echo "NEW_COMMIT=$new_commit"
-          echo "### New commit $new_commit" >> "$GITHUB_STEP_SUMMARY"
+          for p in .github/workflows/android-release.yml .github/workflows/ci.yml; do
+            b64=$(base64 -w0 "$p")
+            payload=$(jq -n --arg content "$b64" --arg encoding base64 '{content:$content,encoding:$encoding}')
+            sha=$(printf '%s' "$payload" | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
+            echo "BLOB $(basename "$p") $sha"
+          done
