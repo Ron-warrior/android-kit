@@ -97,7 +97,7 @@ on:
         type: string
         default: auto
       platform:
-        description: Android platform package to install (default 34)
+        description: Android platform package to install (e.g. 34 or 36)
         required: false
         type: string
         default: "34"
@@ -186,6 +186,31 @@ on:
         required: false
         type: boolean
         default: false
+      gradle-version:
+        description: Gradle version to set up with gradle/actions/setup-gradle (empty uses the project wrapper or PATH)
+        required: false
+        type: string
+        default: ""
+      pre-build:
+        description: Shell script to run after setup and signing, before Build the APK
+        required: false
+        type: string
+        default: ""
+      keystore-cache-key:
+        description: Cache key for a signing keystore kept between runs (empty disables)
+        required: false
+        type: string
+        default: ""
+      keystore-cache-path:
+        description: Repo-relative path of the cached signing keystore
+        required: false
+        type: string
+        default: ""
+      checkout-ref:
+        description: Git ref to check out in the app repo (empty uses the event ref)
+        required: false
+        type: string
+        default: ""
     secrets:
       KEYSTORE_BASE64:
         description: Base64 of the release keystore (JKS or PKCS12)
@@ -225,8 +250,16 @@ jobs:
       sha256: ${{ steps.meta.outputs.sha256 }}
     steps:
       - name: Check out the app
+        if: ${{ inputs.checkout-ref == '' }}
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
+
+      - name: Check out the app at the requested ref
+        if: ${{ inputs.checkout-ref != '' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout-ref }}
           fetch-depth: 0
 
       - name: Check out android-kit
@@ -256,6 +289,13 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/gradle.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+
+      - name: Set up Gradle
+        if: ${{ inputs.gradle-version != '' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ inputs.gradle-version }}
+          cache-disabled: true
 
       - name: Install Android SDK packages
         env:
@@ -302,6 +342,13 @@ jobs:
           name: ${{ inputs.engine-artifact }}
           path: .engine
 
+      - name: Restore the signing keystore cache
+        if: ${{ inputs.keystore-cache-key != '' && inputs.keystore-cache-path != '' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.keystore-cache-path }}
+          key: ${{ inputs.keystore-cache-key }}
+
       - name: Decode the signing key from secrets
         if: ${{ inputs.signing != 'none' }}
         env:
@@ -328,6 +375,14 @@ jobs:
           fi
           bash "$KIT_DIR/bin/keystore-from-env.sh" "${args[@]}"
           cat "$RUNNER_TEMP/android-keystore.env" >> "$GITHUB_ENV"
+
+      - name: Run pre-build steps
+        if: ${{ inputs.pre-build != '' }}
+        env:
+          PRE_BUILD_SCRIPT: ${{ inputs.pre-build }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$PRE_BUILD_SCRIPT"
 
       - name: Build the APK
         env:
@@ -359,6 +414,11 @@ jobs:
             engine_path="$ENGINE_ARTIFACT_PATH"
             if [ -z "$engine_path" ]; then
               engine_path="$(find .engine -type f | head -n 1)"
+            else
+              case "$engine_path" in
+                /*|.engine/*) ;;
+                *) engine_path=".engine/$engine_path" ;;
+              esac
             fi
             args+=(--engine "$engine_path")
           fi
