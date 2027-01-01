@@ -1,6 +1,6 @@
 # android-kit state
 
-Updated: 2027-01-01 (round 2)
+Updated: 2027-01-01 (round 3)
 
 ## What it does
 
@@ -19,134 +19,99 @@ Parashurama:
   `<App>-<version>.apk` (release) and `<App>-<version>-debug.apk` (debug),
   `.sha256` file and printed size/SHA-256.
 - `bin/keystore-from-env.sh`: base64 decode with validation, mode-600 keystore
-  and env file, shell/github formats, extra env prefixes for app Gradle files,
-  custom variable names, no secret output.
+  and env file, shell/github formats, extra env prefixes, no secret output.
 - `bin/apk-publish.sh`: `gh` release create/upload `--clobber`, asset
   `<App>-<version>.apk`, title/notes/draft/prerelease options, SHA-256 print.
-- `bin/apk-verify.sh`: locate `apksigner` in the newest SDK build-tools folder,
-  run `verify --verbose --print-certs`, read `V2 Signer:` or `Signer #1`
-  certificate SHA-256 digests (colons/case normalized), optionally fail on an
-  expected digest mismatch, print size/SHA-256 and append an `### APK artifact`
-  markdown summary with `--summary-file`. Added in code rev
-  `49f73ba2f3302371f8f32758f92091394965f80a` (local
-  `a209288b8e8f3de752752d3ebd398e3ae2d0ff3e`).
-- `.github/workflows/android-release.yml`: reusable `workflow_call` workflow
-  with SDK/NDK/Rust setup, keystore decoding from secrets, artifact upload,
-  optional release publish, and version/apk/sha256 outputs.
+- `bin/apk-verify.sh`: locate `apksigner` in newest build-tools, verify and
+  print signer certificate digest, optional expected digest check, summary file.
+- **round 3 `bin/release-readiness.sh`**: release readiness gate that checks
+  the signing certificate is present (and matches `--expected-cert-sha256`
+  when given), the APK is valid and verified via `apk-verify.sh`, `versionCode`
+  is higher than the last release tag version (or same version allowed with
+  `--allow-rebuild-current`, else `--first-release`), and target SDK meets the
+  expected/minimum target (`--expected-target-sdk`, `--min-target-sdk`). It
+  writes a Markdown summary, GitHub outputs including `new_release=true|false`,
+  and fails with a clear reason.
+- **round 3 `.github/workflows/android-release.yml`**: reusable
+  `workflow_call` workflow with SDK/NDK/Rust setup, Gradle caching hooks,
+  keystore decoding from secrets, readiness gate enabled by default
+  (`min-target-sdk: "33"`), artifact upload, and release publish gated on
+  readiness unless readiness is explicitly disabled.
+- Adopter workflows use `actions/cache` for Gradle (`~/.gradle/caches`,
+  `~/.gradle/wrapper`) and `Swatinem/rust-cache` for Cargo.
 - CI runs `tests/selftest.sh` on pushes and pull requests.
 
 ## Current revision and tests
 
-Current remote kit code rev:
-`49f73ba2f3302371f8f32758f92091394965f80a` (local `a209288`, commit
-"Add shared apk-verify helper with fake-apksigner tests").
+Round 3 remote kit code rev:
+`f979299909a5bfa73f4440910aeff7172e909261` (local `20fcd50`; local workflow
+commit `69e1ea2`).
 
 `bash tests/selftest.sh` passes on 2027-01-01 (Ubuntu 24.04, bash/coreutils
-only; 13 `ok:` checks). It covers syntax, version parse/bump/set/check/Cargo
-sync, keystore-from-env permissions/escaping/secret redaction/failures,
-fake-toolchain apk builds (release rust-lib, debug engine, rust-bin, multi-ABI,
-root Gradle project, missing NDK), base64 signing inside apk-build including
-temp cleanup, apk-publish create/upload/defaults/failures with a stub `gh`,
-apk-verify with a fake apksigner (V2 Signer and Signer #1 formats, newest
-build-tools selection, expected digest mismatch, missing digest and missing
-apksigner failures, markdown summary append), and workflow sanity checks. No
-real Android SDK, JDK, Rust, Gradle or `gh` is used in the selftest.
+only) and includes `release-readiness`, `reusable workflow`, version
+parse/bump/set/check/Cargo sync, keystore-from-env permissions/escaping/secret
+redaction/failures, fake-toolchain apk builds, apk-publish and apk-verify
+cases. No real Android SDK, JDK, Rust, Gradle or `gh` is used in the selftest.
 
-The final `STATE.md` commit for this round is pushed through GitHub integration
-and triggers a fresh push CI run on the final kit head (run ID and conclusion
-recorded in the final report after observation). The apply-patch helper files
-are removed from the repo (verified 404 at `49f73ba`), and public raw-file
-checks confirm `bin/apk-verify.sh` and the updated selftest match local
-`a209288`.
+The patch-workflow push did not trigger push CI, so this STATE update is
+pushed through GitHub integration and starts a fresh CI run on the final kit
+head; its run ID and conclusion are recorded in the final report.
 
 ## Adopters and real CI proofs
 
-### Round 2 re-pin (current)
+### Round 3 re-pin (current)
 
-All four adopters now pin android-kit at
-`49f73ba2f3302371f8f32758f92091394965f80a`.
+All four adopters now pin `f979299909a5bfa73f4440910aeff7172e909261`.
 
-- **PocoCast**: local `a54ae74` ("Re-pin android-kit"), remote
-  `a03134aa9ceb0a07d0fa6fcad9d951980443fbb3`. README and
-  `scripts/android-kit.sh` updated; no new kit tool is allowlisted because its
-  workflow uses only version/build/publish. Its existing round-1 CI proof below
-  ran on the older kit rev; a fresh PocoCast CI run was not triggered for the
-  re-pin because the patch used the workflow token.
-- **Parashurama**: local `d9e957b`; remote workflow commit
-  `6493427f3b98dfe66d5c7639b95624ef7308d0e9`. Includes the NDK fallback fix
-  from invalid `ndk;27.2.12077973` to r27c `ndk;27.2.12479018` in the workflow
-  and docs (`README.md`, `docs/04-BUILD-AND-SHIP.md`,
-  `docs/06-NATIVE-STACK.md`), the workflow `android-kit` checkout ref re-pin,
-  and the wrapper/README pin updates. CI run `53123053506` on `6493427`
-  completed `success` (build, signing, APK naming, artifact upload and release
-  publish passed).
-- **rusk**: local `3a37f4801b7f1b84800cf32a1f63980976711b10`; remote
-  `e59a66632e4c3b08cc7737e63e841c2821a4aa53`. `scripts/android-kit.sh` allows
-  `apk-verify.sh`; `.github/workflows/android-apk.yml` calls
-  `scripts/android-kit.sh apk-verify.sh`, writes a signing record artifact
-  (`rusk-signing`) with apksigner lines and adds a small `signer` job that
-  prints the signer certificate lines. `.github/workflows/check.yml` now uses
-  `scripts/android-kit.sh version.sh check android/app/build.gradle --cargo
-  Cargo.toml` instead of manual parsing. Local `cargo test --lib` passes
-  (144 passed, 2 ignored); local selftest confirms the new kit pin and allowlist.
-  `src/cloud.rs` also now uses `ai_wire::is_retryable_status`. Fresh push CI
-  run `53123053894` on `e59a666` completed `success`; both jobs
-  (`Build release APK` and `Report APK signer`) passed. The four
-  `RUSK_KEYSTORE_*` repository secrets were generated and set for release
-  signing. The signer job log shows `Verified using v2 scheme (APK Signature
-  Scheme v2): true`, `Number of signers: 1`, `V2 Signer: certificate DN:
-  CN=Rusk`, `V2 Signer: certificate SHA-256 digest:
-  78a2af37778ff7de5194bc419e2db52f33e217add23016829ac253d8dc728003`,
-  `V2 Signer: key algorithm: RSA`, `V2 Signer: key size (bits): 4096`, APK
-  `dist/rusk-0.2.0.apk`, size 12,389,518 bytes, SHA-256
-  `5eac98479eb1ec78b8f2c510bc47ffc232d5aae03044a5f24eed11ce583ea951`. The
-  digest matches the generated release certificate. The same push `Check` run
-  `53123053806` also completed `success`.
-- **glint**: local `115121e954cfcd23a63bee6d8db8a77490dba1dc`; remote
-  `56fc0d4fc81350ebcb8863a31fb7d4464fecb254`. Both `.github/workflows/build.yml`
-  and `.github/workflows/release.yml` call the shared `apk-verify.sh` helper
-  through `scripts/android-kit.sh`; glint keeps only its expected certificate
-  digest `9a06302f720baa40f7a7f554b9d11690178bc9182b1b56f92e1954a1918f3a33`
-  locally. Local `cargo test --release -p glint-core -p glint` passes (22 + 18
-  = 40) and local selftest passes. Fresh push build run `53123053828` on
-  `56fc0d4` completed `success` (engine tests, APK build/signing, shared
-  `apk-verify.sh` signature check and artifact upload passed).
+- **rusk**: local `19e4e86c3a511717b3379764b5348ed6859c3e21`; remote applied
+  patch commit `301a06aa26b88178c1ba7664530b7071572298ba` (workflow commit
+  `d755dff`). `scripts/android-kit.sh` pins `f979299...`. `android-apk.yml`
+  uses Gradle and Rust caches, builds a fresh signed APK via
+  `scripts/build_android.sh`, verifies it with
+  `apk-verify.sh --expected-cert-sha256 78a2af...728003` and runs
+  `release-readiness.sh --expected-target-sdk 34 ...`. `release-apk.yml` also
+  builds fresh, verifies the release certificate and runs readiness before
+  uploading. Local `cargo test --release --locked --workspace` passes
+  (145 passed, 2 ignored) and `scripts/selftest.sh` passes. Fresh `Android APK`
+  CI was dispatched on the final `main`; result in final report.
+- **glint**: local `e35d093039b75b02560066150348f1f208e4e25d`; remote applied
+  patch commit `d6672e90b70fb34ccf484665d741967eb1a2503d` (workflow commit
+  `f3a3dce`). `scripts/android-kit.sh` pins `f979299...`; `build.yml` and
+  `release.yml` add Gradle caching and call `release-readiness.sh` with
+  expected target SDK 35 and certificate digest
+  `9a06302f720baa40f7a7f554b9d11690178bc9182b1b56f92e1954a1918f3a33`.
+  Local `cargo test --locked --workspace` and `scripts/selftest.sh` pass.
+  Fresh `build` CI was dispatched on the final `main`; result in final report.
+- **PocoCast**: local `c6b9ef2509afc7d8c127ced19bed8ec01ca59b7d`; remote
+  applied patch commit `97df7e3bf525dd5e0d484094cc4b5d68f7a9feb5` (workflow
+  commit `65cf78b`). `scripts/android-kit.sh` pins `f979299...`; `build.yml`
+  has `actions/cache` Gradle caching, runs
+  `scripts/android-kit.sh readiness ... --expected-target-sdk 33` and only
+  publishes when `steps.readiness.outputs.new_release == 'true'`. Fresh
+  `Build APK` CI was dispatched on the final `main` (fresh remote CI
+  requirement); result in final report.
+- **Parashurama**: local `41c40947f735fcae1a3ea389dfef9ec35af548f0`; remote
+  applied patch commit `fc20865b94f22170b9ac4bd30359af1e83e4bef7` (workflow
+  commit `53fae16`). `scripts/android-kit.sh` and `.github/workflows/android.yml`
+  checkout ref pin `f979299...`; `android.yml` has Cargo and Gradle caches and
+  runs `release-readiness.sh --expected-target-sdk 36 ...` directly from the
+  kit checkout. Fresh `Android APK` CI was dispatched on the final `main`;
+  result in final report.
 
-### Round 1 historical evidence (on older kit rev `30e07d35…`)
+### Round 2 / round 1 historical evidence (older kit revs)
 
-These proofs remain accurate for the older pinned revision
-`30e07d3529932f73fcf9513293df6d32c514d463` (local selftest head `7e2cf55`);
-they do not by themselves prove the round-2 code rev `49f73ba`.
-
-- **PocoCast**: real CI run `53104564536` (`Build APK`, head `2765854`)
-  succeeded; release `v0.5.5` asset `PocoCast-0.5.5.apk` is 23,783,342 bytes,
-  SHA-256 `7aa473e45750ff1e599a441889371f5b37a99246056afeec19915dc641669154`.
-- **glint**: real CI run `53109597784` (`build.yml` workflow_dispatch, head
-  `f9d30e1`) succeeded: engine tests, build selftest, Android engine build,
-  release signing key decode, APK build/signing, signature check and artifact
-  upload all passed. APK artifact 14,594,203 bytes, SHA-256
-  `e2234c98b8a953db40baa93ec047751c8c1736866d4ecf31e54b5ca8ac46d188`.
-- **rusk**: workflow `.github/workflows/android-apk.yml` first proven in run
-  `53109573713` on head `ff3852f`; job `Build release APK` passed including
-  `Build the release APK through android-kit`, signature verification and
-  artifact upload. The kit fell back to debug signing in that run because
-  `RUSK_KEYSTORE_*` secrets were not set at that time.
-- **Parashurama**: workflow `android.yml` fixed in
-  `c28b5e7f9750deb71b8cefa0a9d83f5e9f3721ea` (local equivalent `63b9726`:
-  explicit Rust targets, hardened NDK detection checking API 26 clang
-  wrappers). Real CI run `53109574616` on head `c28b5e7` succeeded: release
-  signing key restored, build, APK naming, upload and release publish all
-  passed. Older duplicate run `53109482838` also succeeded.
+- Round 2 kit rev `49f73ba...`: PocoCast CI `53104564536` (round 1, rev
+  `30e07d3...`), Parashurama `53123053506`, rusk `53123053894` (signed APK,
+  signer cert SHA-256 `78a2af...728003`, APK 12,389,518 bytes), glint
+  `53123053828`.
+- Round 1 glint CI `53109597784`, rusk `53109573713`, Parashurama
+  `53109574616`.
 
 ## Commits
 
-- Round 2 kit commit: `a209288` ("Add shared apk-verify helper with
-  fake-apksigner tests"), pushed through the patch workflow and amended as
-  remote `49f73ba2f3302371f8f32758f92091394965f80a`; it adds
-  `bin/apk-verify.sh`, fake-`apksigner` selftests (13 `ok:` checks), README
-  docs and updates this STATE's feature list.
-- Round 1 kit commits: `7e2cf55` (selftests), `e274d32` (reusable workflow),
-  `d22516b`, `7a3e985`; remote proof-time head `75b0f55`.
-- The final round-2 `STATE.md` commit is pushed via GitHub integration so push
-  CI runs on the final kit head (run ID and conclusion recorded in the final
-  report after observation).
+- Round 3 kit commit: `f979299909a5bfa73f4440910aeff7172e909261` (local
+  `20fcd50`) - `bin/release-readiness.sh`, cache/readiness workflow, selftest
+  and README updates. Local workflow commit `69e1ea2`.
+- Round 2 kit commit: `49f73ba2f3302371f8f327920138c7e0e3d2c4e1a` - shared
+  `apk-verify.sh` and fake-apksigner selftests.
+- Round 1 kit commits: `7e2cf55`, `e274d32`, `d22516b`, `7a3e985`.
