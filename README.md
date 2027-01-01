@@ -3,50 +3,224 @@
 Shared Android build and release steps for the Android apps: rusk, glint,
 PocoCast and Parashurama.
 
-Every app has an `android/` Gradle project, builds an arm64 APK, names the
-release file `<App>-<version>.apk`, and prints its SHA-256. This repo holds that
-one set of scripts so a fix lands in all of them.
+Every app has a Gradle project, builds an arm64 (and for Parashurama also
+x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
+SHA-256. This repo holds that one set of scripts and one reusable GitHub
+Actions workflow so a fix lands in all of them.
 
 ## What is in it
 
-- `bin/version.sh` - read `versionName` or `versionCode` from `build.gradle` or `build.gradle.kts`.
-- `bin/apk-build.sh` - optional Rust cross-compile for arm64-v8a (NDK), Gradle
-  build (debug or release), copy the APK to `dist/<app>-<version>.apk`, print SHA-256.
-- `bin/apk-publish.sh` - attach the APK to a GitHub release as `<App>-<version>.apk`.
-- `tests/selftest.sh` - checks that need no Android tools.
+- `bin/version.sh` - read, bump or check `versionName`/`versionCode` from
+  `app/build.gradle` or `app/build.gradle.kts`. `bump` preserves indentation
+  and quote style, increments `versionCode`, and can sync a `Cargo.toml`
+  `[package]` version.
+- `bin/apk-build.sh` - optional Rust cross-compile for the NDK (`--rust-lib`
+  or `--rust-bin`, one or more ABIs), optional prebuilt engine (`--engine`),
+  Gradle debug or release, APK naming, `.sha256` file, and optional release
+  signing from a base64 keystore secret. Works with a repo `android/` project
+  or a Gradle project in the repo root (`--gradle-dir .`).
+- `bin/keystore-from-env.sh` - decode `<PREFIX>_KEYSTORE_BASE64` from CI
+  secrets into a mode-600 temporary file and write an env file with the
+  variables Gradle reads. Never prints secret values.
+- `bin/apk-publish.sh` - attach the APK to a GitHub release as
+  `<App>-<version>.apk` with `gh` (create when missing, otherwise upload with
+  `--clobber`).
+- `.github/workflows/android-release.yml` - reusable `workflow_call` workflow
+  that checks out this kit at a pinned `kit-ref`, installs JDK 17, the Android
+  SDK and NDK, Rust targets, decodes the signing key, builds, uploads an
+  artifact and optionally publishes a release. Outputs `version`, `apk` and
+  `sha256`.
+- `tests/selftest.sh` - tests that need no Android tools, JDK, Rust or `gh`.
+  Fake toolchains on `PATH` exercise builds, multi-ABI, naming, checksums,
+  signing env handling, secret redaction and release publishing.
 
 ## What does not belong here
 
-- App code, Rust engine code, Gradle dependencies, keystores.
-- Signing keys: they stay in each app's own repo.
+- App code, Rust engine code, Gradle dependencies, keystores, signed APKs.
+- Signing keys: they stay in each app's repo or GitHub Actions secrets.
+- App-only pre/post steps (for example glint's optional QNN SDK staging):
+  keep them in the app's wrapper script and call `apk-build.sh` around them.
 
 ## Use it
 
+### Version
+
+```sh
+# read
+bin/version.sh name android/app/build.gradle.kts   # 0.3.6
+bin/version.sh code android/app/build.gradle.kts   # 9
+
+# bump: patch -> 0.3.7, versionCode 9 -> 10; --cargo also updates package version
+new=$(bin/version.sh bump patch android/app/build.gradle.kts --cargo Cargo.toml)
+
+# set explicitly, keeping versionCode
+bin/version.sh set 1.0.0 android/app/build.gradle --no-code
+
+# CI guard: fail when Cargo.toml and versionName differ
+bin/version.sh check android/app/build.gradle --cargo Cargo.toml
 ```
-# Rust library + Gradle debug APK
+
+Groovy (`versionName '0.6.0'`, `versionCode 5`) and Kotlin
+(`versionName = "0.3.6"`, `versionCode = 9`) are both supported.
+
+### Build
+
+```sh
+# rusk: Rust library, arm64-v8a, release APK -> dist/rusk-0.2.0.apk
+bin/apk-build.sh --app rusk --rust-lib rusk --mode release --api 26
+
+# glint: Rust binary packaged as libglint.so, default android/ dir
+bin/apk-build.sh --app glint --rust-bin glint --mode release --api 29
+
+# glint from an engine built in an earlier CI job
+bin/apk-build.sh --app glint --engine dist/glint-android --mode release --api 29
+
+# PocoCast: Kotlin only, Gradle project at the repo root
+bin/apk-build.sh --app PocoCast --gradle-dir . --mode release
+
+# Parashurama: Rust core in native/, both ABIs
+bin/apk-build.sh --app Parashurama --rust-lib parashurama \
+    --manifest-path native/Cargo.toml --abis arm64-v8a,x86_64 --mode release
+
+# debug APK -> dist/<App>-<version>-debug.apk (never named like a release)
 bin/apk-build.sh --app rusk --rust-lib rusk --mode debug
-
-# Kotlin-only release APK
-bin/apk-build.sh --app PocoCast --mode release
-
-# version bump check
-bin/version.sh name android/app/build.gradle.kts
-
-# publish
-bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 --file dist/PocoCast-0.5.5.apk
 ```
 
-Needs JDK 17, Android SDK and (for `--rust-lib`) the Rust target
-`aarch64-linux-android` plus the NDK. Tool folders default to
-`/tmp/tools/{jdk,android-sdk,ndk}`; override `JAVA_HOME`, `ANDROID_HOME`,
-`ANDROID_NDK_HOME`. Run from the project root. The NDK API level is 26 by
-default (`--api N` to change).
+Options:
 
-## Status
+| Option | Meaning |
+| --- | --- |
+| `--app NAME` | App name for the output file (required) |
+| `--mode debug\|release` | Gradle task and output name (default `debug`) |
+| `--rust-lib NAME` | Build `libNAME.so` with cargo (release profile) and copy to jniLibs |
+| `--rust-bin NAME` | Build binary `NAME`, install as `lib<engine-name>.so` |
+| `--engine PATH` | Install a prebuilt engine binary as `lib<engine-name>.so` |
+| `--engine-name NAME` | Name used for the installed `.so` (default app name) |
+| `--abis LIST` | Comma-separated ABIs: `arm64-v8a`, `x86_64` (default `arm64-v8a`) |
+| `--manifest-path FILE` | Cargo manifest for Rust builds (default `Cargo.toml`) |
+| `--api N` | NDK API level for the clang wrapper (default 26) |
+| `--gradle-dir DIR` | Gradle project folder (default `android/`, else repo root) |
+| `--version-file FILE` | Gradle file to read the version from |
+| `--gradle-bin PATH` | Gradle binary (default `android/gradlew` when present, else `gradle`) |
+| `--keystore-env PREFIX` | Env prefix for signing variables (default uppercased app name) |
+| `--prebuilt-jni DIR` | Copy a prepared `jniLibs` tree before Gradle runs |
+| `--out DIR` | Output folder (default `dist`) |
+| `--no-sha-file` | Do not write `<apk>.sha256` next to the APK |
+| `--ndk DIR` | Android NDK folder (same as `ANDROID_NDK_HOME`) |
 
-- rusk: not adopted yet. Its `scripts/build_android.sh` does the same steps.
-- glint: not adopted yet.
-- PocoCast: not adopted yet. Its CI uses the same release naming and asset upload.
-- Parashurama: not adopted yet.
-- `apk-build.sh` and `apk-publish.sh` passed syntax checks and `--help`; their
-  first real builds run in the app repos, which have the Android tools.
+Output: `dist/<App>-<version>.apk` for release,
+`dist/<App>-<version>-debug.apk` for debug, a `.sha256` file next to it, and
+on stdout the APK path, byte size and `sha256sum` line.
+
+Needs JDK 17, Android SDK and (for Rust) the Rust target plus Android NDK.
+Tool folders default to `/tmp/tools/{jdk,android-sdk,ndk}`; override
+`JAVA_HOME`, `ANDROID_HOME`, `ANDROID_NDK_HOME` and `CARGO_TARGET_DIR`. Run
+from the project root. The NDK toolchain is expected under
+`$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin`.
+
+### Signing from CI secrets
+
+Names follow the app's Gradle file. For an app that reads `GLINT_KEYSTORE_*`:
+
+```sh
+export GLINT_KEYSTORE_BASE64="$(base64 -w0 release.p12)"   # CI secret
+export GLINT_KEYSTORE_PASSWORD=...
+export GLINT_KEY_ALIAS=glint
+export GLINT_KEY_PASSWORD=...
+
+# decode to a private temp file and an env file (for $GITHUB_ENV)
+bin/keystore-from-env.sh --prefix ANDROID \
+    --out "$RUNNER_TEMP/android-keystore" \
+    --env-file "$RUNNER_TEMP/android-keystore.env" \
+    --format github --extra-prefix GLINT
+cat "$RUNNER_TEMP/android-keystore.env" >> "$GITHUB_ENV"
+rm -rf "$RUNNER_TEMP/android-keystore" "$RUNNER_TEMP/android-keystore.env"
+```
+
+`--format shell` quotes values for `set -a; . envfile; set +a`.
+`--file-var`, `--store-password-var`, `--alias-var` and `--key-password-var`
+rename the four variables for apps such as Parashurama whose Gradle reads
+`RELEASE_KEYSTORE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and
+`RELEASE_KEY_PASSWORD`. `KEY_ALIAS` defaults to the lowercase prefix and
+`KEY_PASSWORD` defaults to the store password.
+
+`apk-build.sh` also accepts `<PREFIX>_KEYSTORE_BASE64` directly in release
+mode: it decodes it with the helper, unsets the base64 variable before Gradle
+runs, and removes the temporary keystore on exit. Without any signing
+variables, Gradle falls back to debug signing and the script prints a notice
+(never any secret value).
+
+### Publish
+
+```sh
+bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 \
+    --file dist/PocoCast-0.5.5.apk \
+    [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease]
+```
+
+Uses `gh` with `GH_TOKEN`. Creates the release if the tag has none, otherwise
+uploads with `--clobber`. Prints the asset size and SHA-256.
+
+### Reusable workflow
+
+In an app repo (pin `@<full-sha>`):
+
+```yaml
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    uses: Ron-warrior/android-kit/.github/workflows/android-release.yml@<full-sha>
+    with:
+      app: glint
+      mode: release
+      rust-bin: glint
+      api: 29
+      platform: "36"
+      build-tools: 36.0.0
+      keystore-prefix: GLINT
+      publish: true
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.GLINT_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.GLINT_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.GLINT_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.GLINT_KEY_PASSWORD }}
+```
+
+Workflow inputs include `mode`, `gradle-dir`, `version-file`, `rust-lib`,
+`rust-bin`, `engine-name`, `engine-artifact`/`engine-artifact-path`,
+`manifest-path`, `abis`, `api`, `keystore-prefix`, `signing`
+(`auto`/`required`/`none`), `platform`, `build-tools`, `ndk-version`,
+`kit-ref`, `out`, `upload-artifact`, `publish`, `release-tag`,
+`release-title`, `notes-file`, `draft` and `prerelease`. Secrets are
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`
+(all optional with `signing: auto`). The workflow passes
+`--extra-prefix <keystore-prefix>` to the helper so the app's Gradle env names
+work unchanged. A `signing: none` app such as PocoCast (which commits its own
+debug keystore) skips decoding entirely.
+
+## Adopting it in an app repo
+
+Pin the kit to a commit. Replace local copies of `apk-build.sh`,
+`apk-publish.sh` and `version.sh` with a small wrapper that fetches the kit
+at that pin, or call the scripts from a checked-out kit directory, and point
+the release workflow at `.github/workflows/android-release.yml@<pin>`. Delete
+the old copies once the wrapper works. Note the kit in the app README.
+
+## Test
+
+```sh
+bash tests/selftest.sh
+```
+
+Runs here with no Android tools. CI runs the same script on every push.
+
+## Limits
+
+- No real Gradle/NDK build runs in the kit's own CI (no Android SDK there);
+  the app repos run the first real builds.
+- `apk-build.sh` does not bundle an app-specific NDK/clang wrapper beyond the
+  NDK's own `aarch64-linux-android<API>-clang` and
+  `x86_64-linux-android<API>-clang`.
+- `apk-publish.sh` needs the `gh` CLI and a token with `contents: write`.
