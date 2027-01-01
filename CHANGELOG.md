@@ -2,6 +2,19 @@
 
 Notable changes to android-kit, by round.
 
+## Round 5 - 2027-01-01
+
+- Reusable workflow: added `gradle-version` (sets up Gradle with
+  `gradle/actions/setup-gradle`), `pre-build` (app hook before the APK build),
+  `keystore-cache-key`/`keystore-cache-path` (cached signing keystore) and
+  `checkout-ref` (app ref to check out). All inputs default to empty and are
+  backwards compatible.
+- Fixed `engine-artifact-path` to resolve relative paths inside `.engine/`
+  (for example `glint-android` -> `.engine/glint-android`).
+- `apk-publish.sh`: added `--update-existing` to also edit an existing
+  release's title and notes after replacing its asset.
+- Selftest covers `--update-existing` and the new workflow inputs.
+
 ## Round 4 - 2027-01-01
 
 - Rusk replaced its hand-rolled Android build and setup steps with the shared

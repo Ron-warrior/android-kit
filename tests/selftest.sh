@@ -24,6 +24,7 @@ done
 bash "$ROOT/bin/version.sh" --help >/dev/null 2>&1 || true
 bash "$ROOT/bin/apk-build.sh" --help | grep -q -- '--rust-bin'
 bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--prerelease'
+bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--update-existing'
 bash "$ROOT/bin/apk-verify.sh" --help | grep -q -- '--expected-cert-sha256'
 bash "$ROOT/bin/release-readiness.sh" --help | grep -q -- '--expected-target-sdk'
 bash "$ROOT/bin/keystore-from-env.sh" --help >/dev/null 2>&1 || true
@@ -377,6 +378,14 @@ PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-upload.log" GH_EXIST=1 GH_ARTIFACT
 grep -q 'release upload v0.5.5' "$tmp/publish-upload.log"
 grep -q '/PocoCast-0.5.5.apk --clobber' "$tmp/publish-upload.log"
 ! grep -q 'release create' "$tmp/publish-upload.log" || fail "existing release was recreated"
+! grep -q 'release edit' "$tmp/publish-upload.log" || fail "existing release edited without flag"
+
+PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-update.log" GH_EXIST=1 GH_ARTIFACT_DIR="$tmp/gh-artifacts" \
+    bash "$ROOT/bin/apk-publish.sh" --app PocoCast --version 0.5.5 --tag v0.5.5 \
+    --file "$tmp/PocoCast-0.5.5.apk" --title "PocoCast 0.5.5" \
+    --notes-file "$tmp/notes.md" --update-existing >/dev/null
+grep -q 'release upload v0.5.5' "$tmp/publish-update.log"
+grep -q "release edit v0.5.5 --title PocoCast 0.5.5 --notes-file $tmp/notes.md" "$tmp/publish-update.log" || fail "existing release was not edited"
 
 PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-default.log" GH_EXIST=0 GH_ARTIFACT_DIR="$tmp/gh-artifacts" \
     bash "$ROOT/bin/apk-publish.sh" --app Dist --version 1.2.3 --tag v1.2.3 \
@@ -384,6 +393,13 @@ PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-default.log" GH_EXIST=0 GH_ARTIFAC
 grep -q 'release create v1.2.3' "$tmp/publish-default.log"
 grep -q -- '--title Dist 1.2.3' "$tmp/publish-default.log"
 grep -q -- '--generate-notes --draft' "$tmp/publish-default.log"
+
+PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-create-update.log" GH_EXIST=0 GH_ARTIFACT_DIR="$tmp/gh-artifacts" \
+    bash "$ROOT/bin/apk-publish.sh" --app Dist --version 1.2.4 --tag v1.2.4 \
+    --file "$tmp/PocoCast-0.5.5.apk" --title "Dist 1.2.4" \
+    --notes-file "$tmp/notes.md" --update-existing >/dev/null
+grep -q 'release create v1.2.4' "$tmp/publish-create-update.log"
+! grep -q 'release edit' "$tmp/publish-create-update.log" || fail "new release edited despite --update-existing"
 expect_fail "publish missing file" env PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/never.log" \
     bash "$ROOT/bin/apk-publish.sh" --app X --version 1.0.0 --tag v1.0.0 --file "$tmp/nope.apk"
 mkdir -p "$tmp/no-gh-bin"
@@ -621,6 +637,12 @@ grep -q 'Swatinem/rust-cache@v2' "$WF"
 grep -q 'release-readiness' "$WF"
 grep -q 'KEYSTORE_BASE64' "$WF"
 grep -q 'uses: dtolnay/rust-toolchain@stable' "$WF"
+grep -q 'gradle-version:' "$WF" || fail "workflow lacks gradle-version input"
+grep -q 'pre-build:' "$WF" || fail "workflow lacks pre-build input"
+grep -q 'keystore-cache-key:' "$WF" || fail "workflow lacks keystore-cache-key input"
+grep -q 'keystore-cache-path:' "$WF" || fail "workflow lacks keystore-cache-path input"
+grep -q 'checkout-ref:' "$WF" || fail "workflow lacks checkout-ref input"
+grep -q 'engine_path=".engine/$engine_path"' "$WF" || fail "workflow does not prefix engine artifact path with .engine/"
 ! grep -q $'\t' "$WF" || fail "workflow contains a tab"
 grep -q 'uses: actions/upload-artifact@v4' "$WF"
 # Readiness must be on by default, have a safe default target policy, and gate publish.

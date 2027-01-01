@@ -2,25 +2,28 @@
 # Attach an APK to a GitHub release, named <App>-<version>.apk.
 #
 #   apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 --file dist/PocoCast-0.5.5.apk \
-#                  [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease]
+#                  [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease] \
+#                  [--update-existing]
 #
 # Uses the GitHub CLI (gh) and its GH_TOKEN environment. Creates the release
-# when the tag has none, then replaces the asset of the same name. Prints the
-# file size and SHA-256.
+# when the tag has none, then replaces the asset of the same name. With
+# --update-existing, an existing release also gets the supplied title/notes.
+# Prints the file size and SHA-256.
 set -euo pipefail
 
-APP="" VERSION="" TAG="" FILE="" TITLE="" NOTES_FILE="" DRAFT=0 PRERELEASE=0
+APP="" VERSION="" TAG="" FILE="" TITLE="" TITLE_SET=0 NOTES_FILE="" DRAFT=0 PRERELEASE=0 UPDATE_EXISTING=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP=${2:?}; shift 2 ;;
         --version) VERSION=${2:?}; shift 2 ;;
         --tag) TAG=${2:?}; shift 2 ;;
         --file) FILE=${2:?}; shift 2 ;;
-        --title) TITLE=${2:?}; shift 2 ;;
+        --title) TITLE=${2:?}; TITLE_SET=1; shift 2 ;;
         --notes-file) NOTES_FILE=${2:?}; shift 2 ;;
         --draft) DRAFT=1; shift ;;
         --prerelease) PRERELEASE=1; shift ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        --update-existing) UPDATE_EXISTING=1; shift ;;
+        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -46,6 +49,14 @@ sha256sum "$tmp/$ASSET"
 
 if gh release view "$TAG" >/dev/null 2>&1; then
     gh release upload "$TAG" "$tmp/$ASSET" --clobber
+    if [ "$UPDATE_EXISTING" -eq 1 ]; then
+        edit_args=(release edit "$TAG")
+        [ "$TITLE_SET" -eq 1 ] && edit_args+=(--title "$TITLE")
+        [ -n "$NOTES_FILE" ] && edit_args+=(--notes-file "$NOTES_FILE")
+        if [ "${#edit_args[@]}" -gt 2 ]; then
+            gh "${edit_args[@]}"
+        fi
+    fi
 else
     args=(release create "$TAG" "$tmp/$ASSET" --title "$TITLE")
     if [ -n "$NOTES_FILE" ]; then

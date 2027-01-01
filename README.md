@@ -8,6 +8,8 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
+Used by: rusk, glint, PocoCast, Parashurama.
+
 ## Use this in 3 steps
 
 1. Get the kit at a pinned commit (or check out the same commit in CI):
@@ -61,7 +63,8 @@ Actions workflow so a fix lands in all of them.
   variables Gradle reads. Never prints secret values.
 - `bin/apk-publish.sh` - attach the APK to a GitHub release as
   `<App>-<version>.apk` with `gh` (create when missing, otherwise upload with
-  `--clobber`).
+  `--clobber`). With `--update-existing`, an existing release also gets the
+  supplied title and notes.
 - `bin/apk-verify.sh` - find `apksigner` in the newest SDK build-tools folder,
   verify the APK, check an optional expected signer certificate SHA-256 digest,
   print the APK size/SHA-256 and append a markdown summary.
@@ -202,11 +205,14 @@ variables, Gradle falls back to debug signing and the script prints a notice
 ```sh
 bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 \
     --file dist/PocoCast-0.5.5.apk \
-    [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease]
+    [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease] \
+    [--update-existing]
 ```
 
 Uses `gh` with `GH_TOKEN`. Creates the release if the tag has none, otherwise
-uploads with `--clobber`. Prints the asset size and SHA-256.
+uploads with `--clobber`. `--update-existing` also runs `gh release edit` with
+any supplied `--title` and `--notes-file`, so a rebuilt existing release can
+carry new notes. Prints the asset size and SHA-256.
 
 ### Release readiness
 
@@ -284,8 +290,20 @@ Workflow inputs include `mode`, `gradle-dir`, `version-file`, `rust-lib`,
 (`auto`/`required`/`none`), `platform`, `build-tools`, `ndk-version`,
 `kit-ref`, `out`, `upload-artifact`, `publish`, `release-tag`,
 `release-title`, `notes-file`, `draft`, `prerelease`, `cache`,
-`readiness`, `target-sdk`, `min-target-sdk`, `expected-cert-sha256` and
-`allow-rebuild-current`. With `cache: true` (default) the workflow caches
+`readiness`, `target-sdk`, `min-target-sdk`, `expected-cert-sha256`,
+`allow-rebuild-current`, `gradle-version`, `pre-build`,
+`keystore-cache-key`/`keystore-cache-path` and `checkout-ref`.
+`engine-artifact-path` is relative to the downloaded `.engine/` folder
+(for example `glint-android` resolves to `.engine/glint-android`; an
+absolute path or a path starting with `.engine/` is used as-is). When
+`gradle-version` is non-empty the workflow runs
+`gradle/actions/setup-gradle@v4` with that version (and its own cache
+disabled). `pre-build` is a shell script run after signing setup and before
+`Build the APK`; apps can fetch their wrapper, run tests or create a signing
+key there. When `keystore-cache-key` and `keystore-cache-path` are both set,
+`actions/cache@v4` saves/restores that keystore before `pre-build`, so a key
+created on a cache miss is saved at the end of the job. `checkout-ref` checks
+out a specific app ref (empty uses the event ref). With `cache: true` (default) the workflow caches
 `~/.gradle/{caches,wrapper}` with `actions/cache@v4` and, for Rust builds,
 Cargo with `Swatinem/rust-cache@v2` in the workspace `target` folder (the
 workflow sets `CARGO_TARGET_DIR` there). With `readiness: true` (default) it
