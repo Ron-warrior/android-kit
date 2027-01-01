@@ -1,6 +1,6 @@
 # android-kit state
 
-Updated: 2027-01-01 (round 3)
+Updated: 2027-01-01 (round 4)
 
 ## What it does
 
@@ -56,8 +56,8 @@ redaction/failures, fake-toolchain apk builds, apk-publish and apk-verify
 cases. No real Android SDK, JDK, Rust, Gradle or `gh` is used in the selftest.
 
 The patch-workflow push did not trigger push CI, so this STATE update is
-pushed through GitHub integration and starts a fresh CI run on the final kit
-head; its run ID and conclusion are recorded in the final report.
+pushed through the GitHub integration and starts a fresh CI run on the final
+kit head; its run ID and conclusion are recorded in the final report.
 
 ## Adopters and real CI proofs
 
@@ -117,3 +117,45 @@ All four adopters now pin `f979299909a5bfa73f4440910aeff7172e909261`.
 - Round 2 kit commit: `49f73ba2f3302371f8f32758f92091394965f80a` - shared
   `apk-verify.sh` and fake-apksigner selftests.
 - Round 1 kit commits: `7e2cf55`, `e274d32`, `d22516b`, `7a3e985`.
+
+## Round 4 (2027-01-01)
+
+- Docs commit: `b20b2594e8351e0a4d8c7d4d43c85984aae46186` (local equivalent
+  `5cae9a0`), documentation Round 4 on top of kit code rev
+  `f979299909a5bfa73f4440910aeff7172e909261` and reusable workflow commit
+  `e598e78b18b7c5af5fd93b0703929ed5335c7b93`; adds the short "Use this in 3
+  steps" section to `README.md` and `CHANGELOG.md`.
+- Adopter: Rusk replaced its hand-rolled Android build and setup steps with the
+  shared reusable `android-release.yml` workflow and kit scripts. Its
+  `android-apk.yml` and `release-apk.yml` call the reusable workflow at the
+  pinned kit ref; the release publish job uses `apk-verify.sh`,
+  `release-readiness.sh` and `apk-publish.sh` in place for a rebuild of
+  `v0.2.0`; `vm-ui-test.sh` and `ui-proof.sh` build through
+  `scripts/build_android.sh`.
+- Rusk keeps version `0.2.0` (`versionCode` 2), signer certificate SHA-256
+  `78a2af37778ff7de5194bc419e2db52f33e217add23016829ac253d8dc728003`,
+  and asset `rusk-0.2.0.apk`.
+- Local checks: `bash tests/selftest.sh` passed all 14 checks;
+  Rusk selftest/version checks passed (`version 0.2.0 matches Cargo.toml`);
+  YAML validation passed 17/17. Real APK rebuild and release publish need
+  GitHub CI (no Android SDK/JDK/NDK here).
+- Final Round 4 kit revision before this STATE commit:
+  `b20b2594e8351e0a4d8c7d4d43c85984aae46186` (the README and CHANGELOG
+  Round 4 docs commit on top of kit code `f979299...` and workflow commit
+  `e598e78...`). This STATE update is pushed through the GitHub integration
+  on top of that revision. Because the STATE commit changes the head and the
+  CI run cannot name its own commit, the final STATE head SHA and the CI run
+  ID/conclusion on that head are recorded in the Round 4 report rather than
+  in this file.
+
+## Adoption (Round 4)
+
+- Rusk pins android-kit at
+  `b20b2594e8351e0a4d8c7d4d43c85984aae46186` in `scripts/android-kit.sh`,
+  both Rusk workflows and docs.
+- Rusk fresh CI:
+  - `Android APK` run `53168699832` completed success on commit
+    `978a4d9ef10bd954df8b96c7283130ae474ff478`.
+  - `Attach APK to release` run `53169248565` completed success on commit
+    `9ec73c4ccc40c3778b246a4da76692a84cc2087a`; rebuilt and replaced asset
+    `rusk-0.2.0.apk` on release `v0.2.0`.
