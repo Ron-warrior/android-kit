@@ -44,8 +44,10 @@ Parashurama:
 ## Current revision and tests
 
 Round 3 remote kit code rev:
-`f979299909a5bfa73f4440910aeff7172e909261` (local `20fcd50`; local workflow
-commit `69e1ea2`).
+`f979299909a5bfa73f4440910aeff7172e909261` (local `20fcd50`). Remote
+reusable workflow commit:
+`e598e78b18b7c5af5fd93b0703929ed5335c7b93` (local workflow commit `69e1ea2`).
+Kit CI run `53155501886` passed on `e598e78`.
 
 `bash tests/selftest.sh` passes on 2027-01-01 (Ubuntu 24.04, bash/coreutils
 only) and includes `release-readiness`, `reusable workflow`, version
@@ -100,11 +102,12 @@ All four adopters now pin `f979299909a5bfa73f4440910aeff7172e909261`.
 
 ### Round 2 / round 1 historical evidence (older kit revs)
 
-- Round 2 kit rev `49f73ba2f3302371f8f32758f92091394965f80a`: Parashurama
-  CI `53123053506`, rusk `53123053894` (signed APK, signer cert SHA-256
-  `78a2af...728003`, APK 12,389,518 bytes), glint `53123053828`.
-- Round 1 kit rev `30e07d3529932f73f9532c514d463`: PocoCast CI `53104564536`,
-  glint `53109597784`, rusk `53109573713`, Parashurama `53109574616`.
+- Round 2 kit rev `49f73ba...`: PocoCast CI `53104564536` (round 1, rev
+  `30e07d3...`), Parashurama `53123053506`, rusk `53123053894` (signed APK,
+  signer cert SHA-256 `78a2af...728003`, APK 12,389,518 bytes), glint
+  `53123053828`.
+- Round 1 glint CI `53109597784`, rusk `53109573713`, Parashurama
+  `53109574616`.
 
 ## Commits
 
