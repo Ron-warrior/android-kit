@@ -1,0 +1,396 @@
+name: Android release (shared)
+
+# Reusable Android build and release workflow for rusk, glint, PocoCast and
+# Parashurama. Call it from an app repo:
+#
+#   jobs:
+#     apk:
+#       uses: Ron-warrior/android-kit/.github/workflows/android-release.yml@<full-sha>
+#       with:
+#         app: glint
+#         mode: release
+#         rust-bin: glint
+#         api: 29
+#         platform: "36"
+#         build-tools: 36.0.0
+#         keystore-prefix: GLINT
+#         publish: true
+#       secrets:
+#         KEYSTORE_BASE64: ${{ secrets.GLINT_KEYSTORE_BASE64 }}
+#         KEYSTORE_PASSWORD: ${{ secrets.GLINT_KEYSTORE_PASSWORD }}
+#         KEY_ALIAS: ${{ secrets.GLINT_KEY_ALIAS }}
+#         KEY_PASSWORD: ${{ secrets.GLINT_KEY_PASSWORD }}
+#
+# The workflow checks out this kit at kit-ref, runs bin/apk-build.sh and,
+# when publish is true, bin/apk-publish.sh with the decoded signing key.
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App name used for the APK file (<App>-<version>.apk)
+        required: true
+        type: string
+      mode:
+        description: debug or release
+        required: false
+        type: string
+        default: release
+      gradle-dir:
+        description: Folder with Gradle project (default android/ or repo root)
+        required: false
+        type: string
+        default: ""
+      version-file:
+        description: Gradle file holding versionName/versionCode
+        required: false
+        type: string
+        default: ""
+      rust-lib:
+        description: Rust library target to cross-compile (e.g. rusk, parashurama)
+        required: false
+        type: string
+        default: ""
+      rust-bin:
+        description: Rust binary target to cross-compile as lib<engine-name>.so
+        required: false
+        type: string
+        default: ""
+      engine-name:
+        description: Name of lib<name>.so for --rust-bin/--engine (default app)
+        required: false
+        type: string
+        default: ""
+      engine-artifact:
+        description: Name of an uploaded workflow artifact holding a prebuilt engine
+        required: false
+        type: string
+        default: ""
+      engine-artifact-path:
+        description: Path of the engine file inside that artifact (default first file)
+        required: false
+        type: string
+        default: ""
+      abis:
+        description: Comma-separated Android ABIs for Rust builds
+        required: false
+        type: string
+        default: arm64-v8a
+      api:
+        description: Android API level for the NDK clang wrapper
+        required: false
+        type: number
+        default: 26
+      manifest-path:
+        description: Cargo.toml path for Rust builds (default Cargo.toml)
+        required: false
+        type: string
+        default: ""
+      keystore-prefix:
+        description: Env prefix the app's Gradle reads (GLINT, RUSK, RELEASE, ...)
+        required: false
+        type: string
+        default: ""
+      signing:
+        description: auto (sign when secrets exist), required, or none
+        required: false
+        type: string
+        default: auto
+      platform:
+        description: Android platform package to install (e.g. 34 or 36)
+        required: false
+        type: string
+        default: "34"
+      build-tools:
+        description: Android build-tools version to install
+        required: false
+        type: string
+        default: 34.0.0
+      ndk-version:
+        description: Android NDK version to install for Rust builds
+        required: false
+        type: string
+        default: 27.2.12479018
+      kit-ref:
+        description: android-kit git ref (pin a full commit SHA in app repos)
+        required: false
+        type: string
+        default: main
+      out:
+        description: Output folder for the APK and .sha256 file
+        required: false
+        type: string
+        default: dist
+      upload-artifact:
+        description: Upload the APK as a workflow artifact
+        required: false
+        type: boolean
+        default: true
+      publish:
+        description: Attach the APK to a GitHub release (needs contents write)
+        required: false
+        type: boolean
+        default: false
+      release-tag:
+        description: Release tag (default v<version>)
+        required: false
+        type: string
+        default: ""
+      release-title:
+        description: Release title (default "<App> <version>")
+        required: false
+        type: string
+        default: ""
+      notes-file:
+        description: Release notes file inside the app repo
+        required: false
+        type: string
+        default: ""
+      draft:
+        description: Create the release as a draft
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: Mark the release as a prerelease
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      KEYSTORE_BASE64:
+        description: Base64 of the release keystore (JKS or PKCS12)
+        required: false
+      KEYSTORE_PASSWORD:
+        description: Keystore password
+        required: false
+      KEY_ALIAS:
+        description: Key alias (default lowercase app prefix)
+        required: false
+      KEY_PASSWORD:
+        description: Key password (default keystore password)
+        required: false
+    outputs:
+      version:
+        description: versionName from the Gradle file
+        value: ${{ jobs.build.outputs.version }}
+      apk:
+        description: Path of the built APK
+        value: ${{ jobs.build.outputs.apk }}
+      sha256:
+        description: SHA-256 of the built APK
+        value: ${{ jobs.build.outputs.sha256 }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KIT_DIR: ${{ github.workspace }}/.android-kit
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      apk: ${{ steps.meta.outputs.apk }}
+      sha256: ${{ steps.meta.outputs.sha256 }}
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@v4
+
+      - name: Check out android-kit
+        uses: actions/checkout@v4
+        with:
+          repository: Ron-warrior/android-kit
+          ref: ${{ inputs.kit-ref }}
+          path: .android-kit
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          BUILD_TOOLS: ${{ inputs.build-tools }}
+        run: |
+          set -euo pipefail
+          sdkmanager="$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platform-tools" "platforms;android-${PLATFORM}" "build-tools;${BUILD_TOOLS}"
+
+      - name: Install the Android NDK
+        if: ${{ inputs.rust-lib != '' || inputs.rust-bin != '' }}
+        env:
+          NDK_VERSION: ${{ inputs.ndk-version }}
+        run: |
+          set -euo pipefail
+          sdkmanager="$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          "$sdkmanager" "ndk;${NDK_VERSION}"
+          ndk_dir="$ANDROID_HOME/ndk/${NDK_VERSION}"
+          if [ ! -d "$ndk_dir" ]; then
+            ndk_dir="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)"
+          fi
+          echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
+
+      - name: Set up Rust
+        if: ${{ inputs.rust-lib != '' || inputs.rust-bin != '' }}
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add Android Rust targets
+        if: ${{ inputs.rust-lib != '' || inputs.rust-bin != '' }}
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Download a prebuilt engine artifact
+        if: ${{ inputs.engine-artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.engine-artifact }}
+          path: .engine
+
+      - name: Decode the signing key from secrets
+        if: ${{ inputs.signing != 'none' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PREFIX: ${{ inputs.keystore-prefix }}
+          SIGNING: ${{ inputs.signing }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            if [ "$SIGNING" = required ]; then
+              echo "::error::No KEYSTORE_BASE64 secret was passed to android-kit, but signing=required."
+              exit 1
+            fi
+            echo "::notice::No KEYSTORE_BASE64 secret was passed; building without a release key."
+            exit 0
+          fi
+          args=(--prefix ANDROID --out "$RUNNER_TEMP/android-keystore"
+                --env-file "$RUNNER_TEMP/android-keystore.env" --format github)
+          if [ -n "$KEYSTORE_PREFIX" ] && [ "$KEYSTORE_PREFIX" != "ANDROID" ]; then
+            args+=(--extra-prefix "$KEYSTORE_PREFIX")
+          fi
+          bash "$KIT_DIR/bin/keystore-from-env.sh" "${args[@]}"
+          cat "$RUNNER_TEMP/android-keystore.env" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        env:
+          APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
+          GRADLE_DIR_IN: ${{ inputs.gradle-dir }}
+          VERSION_FILE_IN: ${{ inputs.version-file }}
+          RUST_LIB: ${{ inputs.rust-lib }}
+          RUST_BIN: ${{ inputs.rust-bin }}
+          ENGINE_NAME: ${{ inputs.engine-name }}
+          ENGINE_ARTIFACT: ${{ inputs.engine-artifact }}
+          ENGINE_ARTIFACT_PATH: ${{ inputs.engine-artifact-path }}
+          ABIS: ${{ inputs.abis }}
+          API: ${{ inputs.api }}
+          MANIFEST: ${{ inputs.manifest-path }}
+          OUT: ${{ inputs.out }}
+          KEYSTORE_PREFIX: ${{ inputs.keystore-prefix }}
+        run: |
+          set -euo pipefail
+          args=(--app "$APP" --mode "$MODE" --out "$OUT" --api "$API" --abis "$ABIS")
+          [ -n "$GRADLE_DIR_IN" ] && args+=(--gradle-dir "$GRADLE_DIR_IN")
+          [ -n "$VERSION_FILE_IN" ] && args+=(--version-file "$VERSION_FILE_IN")
+          [ -n "$RUST_LIB" ] && args+=(--rust-lib "$RUST_LIB")
+          [ -n "$RUST_BIN" ] && args+=(--rust-bin "$RUST_BIN")
+          [ -n "$ENGINE_NAME" ] && args+=(--engine-name "$ENGINE_NAME")
+          [ -n "$MANIFEST" ] && args+=(--manifest-path "$MANIFEST")
+          [ -n "$KEYSTORE_PREFIX" ] && args+=(--keystore-env "$KEYSTORE_PREFIX")
+          if [ -n "$ENGINE_ARTIFACT" ]; then
+            engine_path="$ENGINE_ARTIFACT_PATH"
+            if [ -z "$engine_path" ]; then
+              engine_path="$(find .engine -type f | head -n 1)"
+            fi
+            args+=(--engine "$engine_path")
+          fi
+          bash "$KIT_DIR/bin/apk-build.sh" "${args[@]}"
+
+      - name: Record APK metadata
+        id: meta
+        env:
+          APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
+          GRADLE_DIR_IN: ${{ inputs.gradle-dir }}
+          VERSION_FILE_IN: ${{ inputs.version-file }}
+          OUT_IN: ${{ inputs.out }}
+        run: |
+          set -euo pipefail
+          gradle_dir="${GRADLE_DIR_IN:-}"
+          if [ -z "$gradle_dir" ]; then
+            if [ -d android ]; then gradle_dir=android; else gradle_dir=.; fi
+          fi
+          if [ -n "$VERSION_FILE_IN" ]; then
+            vf="$VERSION_FILE_IN"
+          elif [ -f "$gradle_dir/app/build.gradle.kts" ]; then
+            vf="$gradle_dir/app/build.gradle.kts"
+          else
+            vf="$gradle_dir/app/build.gradle"
+          fi
+          version="$(bash "$KIT_DIR/bin/version.sh" name "$vf")"
+          if [ "$MODE" = release ]; then
+            apk="$OUT_IN/${APP}-${version}.apk"
+          else
+            apk="$OUT_IN/${APP}-${version}-debug.apk"
+          fi
+          if [ ! -f "$apk" ]; then
+            apk="$(ls "$OUT_IN/${APP}-${version}"*.apk | head -n 1)"
+          fi
+          [ -f "$apk" ] || { echo "no APK found in $OUT_IN"; exit 1; }
+          sha="$(sha256sum "$apk" | awk '{print $1}')"
+          {
+            echo "version=$version"
+            echo "apk=$apk"
+            echo "sha256=$sha"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${APP} ${version}"
+            echo ""
+            echo "- APK: \`$(basename "$apk")\`"
+            echo "- Size: $(stat -c %s "$apk") bytes"
+            echo "- SHA-256: \`${sha}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the APK artifact
+        if: ${{ inputs.upload-artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}-apk
+          if-no-files-found: error
+          path: |
+            ${{ inputs.out }}/*.apk
+            ${{ inputs.out }}/*.sha256
+
+      - name: Publish the APK to a GitHub release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          APK: ${{ steps.meta.outputs.apk }}
+          RELEASE_TAG_IN: ${{ inputs.release-tag }}
+          RELEASE_TITLE_IN: ${{ inputs.release-title }}
+          NOTES_FILE_IN: ${{ inputs.notes-file }}
+          DRAFT_IN: ${{ inputs.draft }}
+          PRERELEASE_IN: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG_IN:-v$VERSION}"
+          args=(--app "$APP" --version "$VERSION" --tag "$tag" --file "$APK")
+          [ -n "$RELEASE_TITLE_IN" ] && args+=(--title "$RELEASE_TITLE_IN")
+          [ -n "$NOTES_FILE_IN" ] && args+=(--notes-file "$NOTES_FILE_IN")
+          [ "$DRAFT_IN" = true ] && args+=(--draft)
+          [ "$PRERELEASE_IN" = true ] && args+=(--prerelease)
+          bash "$KIT_DIR/bin/apk-publish.sh" "${args[@]}"
+
+      - name: Remove the decoded keystore
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/android-keystore" "$RUNNER_TEMP/android-keystore.env"
