@@ -10,6 +10,15 @@ Actions workflow so a fix lands in all of them.
 
 Used by: rusk at b20b2594e8351e0a4d8c7d4d43c85984aae46186, glint, PocoCast and Parashurama at 21bb9b7bbc22fde984e85f4a86c54d960ffb32e2.
 
+## Kits
+
+Other kits: [ai-wire](https://github.com/Ron-warrior/ai-wire),
+[os-kit](https://github.com/Ron-warrior/os-kit) and
+[web-kit](https://github.com/Ron-warrior/web-kit). See [kits.md](kits.md) for
+the full index.
+
+To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.md).
+
 ## Use this in 3 steps
 
 1. Get the kit at a pinned commit (or check out the same commit in CI):

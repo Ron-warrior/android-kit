@@ -1,0 +1,59 @@
+name: Kit check
+
+on:
+  workflow_call:
+    inputs:
+      kit_commit:
+        description: 'android-kit commit to check out (40 lowercase hex characters)'
+        required: true
+        type: string
+      adopter_repo:
+        description: 'Adopter repository, for example Ron-warrior/rusk'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  kit-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        env:
+          KIT_COMMIT: ${{ inputs.kit_commit }}
+          ADOPTER_REPO: ${{ inputs.adopter_repo }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ADOPTER_REPO" ]; then
+            echo "::error::adopter_repo is required"
+            exit 1
+          fi
+          if ! printf '%s\n' "$KIT_COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::kit_commit must be a 40-character lowercase hex commit: $KIT_COMMIT"
+            exit 1
+          fi
+          echo "adopter repo: $ADOPTER_REPO"
+          echo "pinned kit commit: $KIT_COMMIT"
+      - name: Check out android-kit at pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: Ron-warrior/android-kit
+          ref: ${{ inputs.kit_commit }}
+          path: kit
+      - name: Verify checked-out commit and run checks
+        env:
+          KIT_COMMIT: ${{ inputs.kit_commit }}
+        run: |
+          set -euo pipefail
+          cd kit
+          want="$KIT_COMMIT"
+          got="$(git rev-parse HEAD)"
+          echo "wanted kit commit: $want"
+          echo "checked out commit: $got"
+          if [ "$got" != "$want" ]; then
+            echo "::error::android-kit commit mismatch: expected $want, got $got"
+            exit 1
+          fi
+          bash tests/selftest.sh
+          bash bin/apk-build.sh --help >/dev/null
