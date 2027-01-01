@@ -97,7 +97,7 @@ on:
         type: string
         default: auto
       platform:
-        description: Android platform package to install (e.g. 34 or 36)
+        description: Android platform package to install (default 34)
         required: false
         type: string
         default: "34"
@@ -156,6 +156,36 @@ on:
         required: false
         type: boolean
         default: false
+      cache:
+        description: Cache Gradle and Cargo build inputs between runs
+        required: false
+        type: boolean
+        default: true
+      readiness:
+        description: Run the release readiness check before upload or publish
+        required: false
+        type: boolean
+        default: true
+      target-sdk:
+        description: Expected targetSdk in the Gradle file (0 skips the exact check; min-target-sdk is still enforced)
+        required: false
+        type: string
+        default: "0"
+      min-target-sdk:
+        description: Minimum allowed targetSdk (default 33; empty skips the minimum check only when target-sdk is set)
+        required: false
+        type: string
+        default: "33"
+      expected-cert-sha256:
+        description: Expected APK signer certificate SHA-256 digest (optional)
+        required: false
+        type: string
+        default: ""
+      allow-rebuild-current:
+        description: Allow the current version when it matches the last release
+        required: false
+        type: boolean
+        default: false
     secrets:
       KEYSTORE_BASE64:
         description: Base64 of the release keystore (JKS or PKCS12)
@@ -188,6 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KIT_DIR: ${{ github.workspace }}/.android-kit
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     outputs:
       version: ${{ steps.meta.outputs.version }}
       apk: ${{ steps.meta.outputs.apk }}
@@ -195,6 +226,8 @@ jobs:
     steps:
       - name: Check out the app
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check out android-kit
         uses: actions/checkout@v4
@@ -212,6 +245,17 @@ jobs:
 
       - name: Set up the Android SDK
         uses: android-actions/setup-android@v4
+
+      - name: Cache Gradle
+        if: ${{ inputs.cache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Install Android SDK packages
         env:
@@ -244,6 +288,12 @@ jobs:
       - name: Add Android Rust targets
         if: ${{ inputs.rust-lib != '' || inputs.rust-bin != '' }}
         run: rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Cache Cargo
+        if: ${{ inputs.cache && (inputs.rust-lib != '' || inputs.rust-bin != '') }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-kit-${{ inputs.app }}
 
       - name: Download a prebuilt engine artifact
         if: ${{ inputs.engine-artifact != '' }}
@@ -359,6 +409,55 @@ jobs:
             echo "- SHA-256: \`${sha}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check release readiness
+        id: readiness
+        if: ${{ inputs.readiness }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          GRADLE_DIR_IN: ${{ inputs.gradle-dir }}
+          VERSION_FILE_IN: ${{ inputs.version-file }}
+          OUT_IN: ${{ inputs.out }}
+          EXPECTED_TARGET: ${{ inputs.target-sdk }}
+          MIN_TARGET: ${{ inputs.min-target-sdk }}
+          EXPECTED_CERT: ${{ inputs.expected-cert-sha256 }}
+          ALLOW_REBUILD: ${{ inputs.allow-rebuild-current }}
+          APK_PATH: ${{ steps.meta.outputs.apk }}
+        run: |
+          set -euo pipefail
+          gradle_dir="${GRADLE_DIR_IN:-}"
+          if [ -z "$gradle_dir" ]; then
+            if [ -d android ]; then gradle_dir=android; else gradle_dir=.; fi
+          fi
+          if [ -n "$VERSION_FILE_IN" ]; then
+            vf="$VERSION_FILE_IN"
+          elif [ -f "$gradle_dir/app/build.gradle.kts" ]; then
+            vf="$gradle_dir/app/build.gradle.kts"
+          else
+            vf="$gradle_dir/app/build.gradle"
+          fi
+          last_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          args=(--app "$APP" --apk "$APK_PATH" --gradle-file "$vf"
+                --summary-file "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT")
+          if [ "$EXPECTED_TARGET" != "0" ]; then
+            args+=(--expected-target-sdk "$EXPECTED_TARGET")
+          fi
+          if [ -n "$MIN_TARGET" ]; then
+            args+=(--min-target-sdk "$MIN_TARGET")
+          fi
+          if [ -n "$EXPECTED_CERT" ]; then
+            args+=(--expected-cert-sha256 "$EXPECTED_CERT")
+          fi
+          if [ "$ALLOW_REBUILD" = true ]; then
+            args+=(--allow-rebuild-current)
+          fi
+          if [ -n "$last_tag" ]; then
+            args+=(--last-release-tag "$last_tag")
+          else
+            args+=(--first-release)
+          fi
+          bash "$KIT_DIR/bin/release-readiness.sh" "${args[@]}"
+
       - name: Upload the APK artifact
         if: ${{ inputs.upload-artifact }}
         uses: actions/upload-artifact@v4
@@ -370,7 +469,7 @@ jobs:
             ${{ inputs.out }}/*.sha256
 
       - name: Publish the APK to a GitHub release
-        if: ${{ inputs.publish }}
+        if: ${{ inputs.publish && (inputs.readiness == false || steps.readiness.outputs.new_release == 'true') }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP: ${{ inputs.app }}
