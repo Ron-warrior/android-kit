@@ -2,6 +2,21 @@
 
 Notable changes to android-kit, by round.
 
+## Round 9 - 2027-01-02
+
+- Reusable workflow: added `auto-version` (stamps `<versionName>.<run_number>`
+  and `versionCode = base * 1000000 + run_number`), `post-build` checks and
+  outputs `version_code`, `size` and `commit`.
+- Split build and publish into separate jobs: `build` has `contents: read`;
+  `publish` has `contents: write`, runs only on `main`, checks out the exact
+  built commit, attaches the APK to a release tag targeting that commit, and
+  always appends a `Build provenance` block with commit, run, version, asset,
+  size and SHA-256. Notes files can use `@VERSION@`, `@COMMIT_SHA@`,
+  `@APK_SIZE@`, `@APK_SHA256@` and `@RUN_ID@`.
+- `apk-publish.sh`: added `--target REF` (passed to `gh release create`).
+- `version.sh`: `set` accepts four-part versions and `--code N`.
+- All four apps re-pinned and publish on every push to `main`.
+
 ## Round 5 - 2027-01-01
 
 - Reusable workflow: added `gradle-version` (sets up Gradle with
@@ -39,6 +54,6 @@ Notable changes to android-kit, by round.
 
 ## Round 1 - 2027-01-01
 
-- Initial kit: `bin/version.sh`, `bin/apk-build.sh`,
-  `bin/keystore-from-env.sh`, `bin/apk-publish.sh`, reusable
+- Initial kit: `bin/version.sh`, `bin/apk-build.sh`, `bin/keystore-from-env.sh`,
+  `bin/apk-publish.sh`, reusable
   `.github/workflows/android-release.yml`, selftest and README.

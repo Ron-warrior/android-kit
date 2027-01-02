@@ -8,7 +8,7 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
-Used by: rusk at b20b2594e8351e0a4d8c7d4d43c85984aae46186, glint, PocoCast and Parashurama at 21bb9b7bbc22fde984e85f4a86c54d960ffb32e2.
+Used by: rusk, glint, PocoCast and Parashurama at 48a7ac966530d637fc9a499d340652f1859ab2d2. Every main push auto-versions the APK and publishes it with commit, size and SHA-256 provenance.
 
 ## Kits
 
@@ -25,7 +25,7 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
 
    ```sh
    git clone https://github.com/Ron-warrior/android-kit /tmp/android-kit
-   git -C /tmp/android-kit checkout e598e78b18b7c5af5fd93b0703929ed5335c7b93
+   git -C /tmp/android-kit checkout 48a7ac966530d637fc9a499d340652f1859ab2d2
    ```
 
 2. From your app repository root, build the release APK:
@@ -46,22 +46,26 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
      --apk "dist/MyApp-$v.apk" --gradle-file android/app/build.gradle \
      --expected-target-sdk 34 --first-release
    /tmp/android-kit/bin/apk-publish.sh --app MyApp --version "$v" \
-     --tag "v$v" --file "dist/MyApp-$v.apk"
+     --tag "v$v" --file "dist/MyApp-$v.apk" --update-existing \
+     --target "$(git rev-parse HEAD)"
    ```
 
    Use your `.gradle` or `.gradle.kts` file path in the commands above. After
    the first release, replace `--first-release` with
    `--last-release-tag vX.Y.Z`; add `--allow-rebuild-current` to rebuild an
    existing version. In CI, call
-   `Ron-warrior/android-kit/.github/workflows/android-release.yml@e598e78b18b7c5af5fd93b0703929ed5335c7b93`
-   with `app: MyApp`, `mode: release` and `publish: true`.
+   `Ron-warrior/android-kit/.github/workflows/android-release.yml@48a7ac966530d637fc9a499d340652f1859ab2d2`
+   with `app: MyApp`, `mode: release`, `publish: true` and `auto-version: true`
+   so each run stamps a unique `<versionName>.<run number>` and publishes on
+   main only.
 
 ## What is in it
 
 - `bin/version.sh` - read, bump or check `versionName`/`versionCode` from
   `app/build.gradle` or `app/build.gradle.kts`. `bump` preserves indentation
   and quote style, increments `versionCode`, and can sync a `Cargo.toml`
-  `[package]` version.
+  `[package]` version. `set` accepts four-part versions and `--code N` sets a
+  specific `versionCode` for per-run builds.
 - `bin/apk-build.sh` - optional Rust cross-compile for the NDK (`--rust-lib`
   or `--rust-bin`, one or more ABIs), optional prebuilt engine (`--engine`),
   Gradle debug or release, APK naming, `.sha256` file, and optional release
@@ -73,7 +77,8 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
 - `bin/apk-publish.sh` - attach the APK to a GitHub release as
   `<App>-<version>.apk` with `gh` (create when missing, otherwise upload with
   `--clobber`). With `--update-existing`, an existing release also gets the
-  supplied title and notes.
+  supplied title and notes; `--target REF` makes a new tag point at the exact
+  built commit.
 - `bin/apk-verify.sh` - find `apksigner` in the newest SDK build-tools folder,
   verify the APK, check an optional expected signer certificate SHA-256 digest,
   print the APK size/SHA-256 and append a markdown summary.
@@ -86,8 +91,13 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
 - `.github/workflows/android-release.yml` - reusable `workflow_call` workflow
   that checks out this kit at a pinned `kit-ref`, installs JDK 17, the Android
   SDK and NDK, Rust targets, decodes the signing key, caches Gradle and Cargo,
-  builds, runs release readiness, uploads an artifact and optionally publishes
-  a release. Outputs `version`, `apk` and `sha256`.
+  optionally stamps a per-run version (`auto-version`), builds, runs optional
+  `post-build` checks and release readiness, and uploads an artifact in a
+  least-privilege `contents: read` build job. On `main`, a separate publish job
+  with `contents: write` checks out the built commit, attaches the APK to a
+  release whose tag targets that commit, and adds commit, run id, version,
+  size and SHA-256 provenance to the body. Outputs `version`, `version_code`,
+  `apk`, `sha256`, `size` and `commit`.
 - `tests/selftest.sh` - tests that need no Android tools, JDK, Rust or `gh`.
   Fake toolchains on `PATH` exercise builds, multi-ABI, naming, checksums,
   signing env handling, secret redaction, APK verification, release readiness
@@ -114,6 +124,9 @@ new=$(bin/version.sh bump patch android/app/build.gradle.kts --cargo Cargo.toml)
 
 # set explicitly, keeping versionCode
 bin/version.sh set 1.0.0 android/app/build.gradle --no-code
+
+# set a four-part per-run version and an explicit versionCode
+bin/version.sh set 1.0.0.42 android/app/build.gradle --code 1000042
 
 # CI guard: fail when Cargo.toml and versionName differ
 bin/version.sh check android/app/build.gradle --cargo Cargo.toml
@@ -212,16 +225,17 @@ variables, Gradle falls back to debug signing and the script prints a notice
 ### Publish
 
 ```sh
-bin/apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 \
-    --file dist/PocoCast-0.5.5.apk \
-    [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease] \
-    [--update-existing]
+bin/apk-publish.sh --app PocoCast --version 0.5.5.40 --tag v0.5.5.40 \
+    --file dist/PocoCast-0.5.5.40.apk \
+    [--title "PocoCast 0.5.5.40"] [--notes-file notes.md] [--draft] [--prerelease] \
+    [--update-existing] [--target COMMIT]
 ```
 
 Uses `gh` with `GH_TOKEN`. Creates the release if the tag has none, otherwise
 uploads with `--clobber`. `--update-existing` also runs `gh release edit` with
 any supplied `--title` and `--notes-file`, so a rebuilt existing release can
-carry new notes. Prints the asset size and SHA-256.
+carry new notes. `--target` passes `--target COMMIT` to `gh release create`, so
+new tags point at the exact built commit. Prints the asset size and SHA-256.
 
 ### Release readiness
 
@@ -270,11 +284,18 @@ output plus the APK path, byte size, SHA-256 and normalized signer digest.
 In an app repo (pin `@<full-sha>`):
 
 ```yaml
+on:
+  push:
+    branches: [main]
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
+    permissions:
+      contents: write
+      actions: read
     uses: Ron-warrior/android-kit/.github/workflows/android-release.yml@<full-sha>
     with:
       app: glint
@@ -285,6 +306,7 @@ jobs:
       build-tools: 36.0.0
       keystore-prefix: GLINT
       min-target-sdk: "33"
+      auto-version: true
       publish: true
     secrets:
       KEYSTORE_BASE64: ${{ secrets.GLINT_KEYSTORE_BASE64 }}
@@ -300,8 +322,8 @@ Workflow inputs include `mode`, `gradle-dir`, `version-file`, `rust-lib`,
 `kit-ref`, `out`, `upload-artifact`, `publish`, `release-tag`,
 `release-title`, `notes-file`, `draft`, `prerelease`, `cache`,
 `readiness`, `target-sdk`, `min-target-sdk`, `expected-cert-sha256`,
-`allow-rebuild-current`, `gradle-version`, `pre-build`,
-`keystore-cache-key`/`keystore-cache-path` and `checkout-ref`.
+`allow-rebuild-current`, `gradle-version`, `pre-build`, `post-build`,
+`auto-version`, `keystore-cache-key`/`keystore-cache-path` and `checkout-ref`.
 `engine-artifact-path` is relative to the downloaded `.engine/` folder
 (for example `glint-android` resolves to `.engine/glint-android`; an
 absolute path or a path starting with `.engine/` is used as-is). When
@@ -321,8 +343,18 @@ runs `release-readiness.sh` after the build and before upload/publish;
 defaults to `33`, so the default policy fails a release below target SDK 33.
 Set `target-sdk` for an exact match and/or raise `min-target-sdk` per app.
 `allow-rebuild-current` defaults to `false`; when readiness marks an existing
-release as `new_release=false`, the publish step is skipped. Publishing still
-requires `publish: true` and (unless readiness is disabled) `new_release=true`.
+release as `new_release=false`, a new release is not published unless
+`allow-rebuild-current` is `true`. Publishing still requires `publish: true` and
+runs only on `refs/heads/main`; the publish job separates `contents: write`
+from the read-only build job. With `auto-version: true`, the workflow sets
+`versionName` to `<base>.<github.run_number>` and `versionCode` to
+`<base> * 1000000 + run_number` before building, so every main push is a new
+release. `post-build` is a shell script run after APK metadata is recorded
+(with `APK_PATH`, `APK_SHA256`, `APK_SIZE`, `VERSION`, `VERSION_CODE` and
+`SOURCE_SHA` in the environment). Release bodies can use the placeholders
+`@APK_SIZE@`, `@APK_SHA256@`, `@COMMIT_SHA@`, `@VERSION@` and `@RUN_ID@`; a
+`## Build provenance` block naming the built commit, run, version, size and
+SHA-256 is always appended.
 Secrets are
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`
 (all optional with `signing: auto`). The workflow passes
