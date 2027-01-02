@@ -58,7 +58,15 @@ bash bin/apk-build.sh --help >/dev/null
 
 ## Upgrade the pin
 
-Change `kit_commit` to the new 40-character android-kit commit in the app
-workflow and update any pin file in the app to the same commit. Run the Kit
-check workflow and confirm it is green. If a newer kit-check workflow
-interface needs a new workflow revision, change the `@v0.1.0` reference too.
+1. Choose the new 40-character android-kit commit and update the app's android-kit pin file or script to it.
+2. Set `kit_commit` in `.github/workflows/kit-check.yml` to the same commit.
+3. Push and confirm the `Kit check` workflow is green.
+
+| Adopter | Current pin |
+| --- | --- |
+| rusk | `7dd1fb09fb0729e3b1f506a34421b6748eca6a46` |
+| glint | `21bb9b7bbc22fde984e85f4a86c54d960ffb32e2` |
+| PocoCast | `7dd1fb09fb0729e3b1f506a34421b6748eca6a46` |
+| Parashurama | `7dd1fb09fb0729e3b1f506a34421b6748eca6a46` |
+
+PocoCast and Parashurama pin the check and script helpers at `7dd1fb09fb0729e3b1f506a34421b6748eca6a46`; their existing APK build workflows still call android-kit at `21bb9b7bbc22fde984e85f4a86c54d960ffb32e2`.
