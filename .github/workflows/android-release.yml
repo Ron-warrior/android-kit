@@ -602,8 +602,8 @@ jobs:
           name: ${{ inputs.app }}-apk
           if-no-files-found: error
           path: |
-            ${{ inputs.out }}/*.apk
-            ${{ inputs.out }}/*.sha256
+            ${{ steps.meta.outputs.apk }}
+            ${{ steps.meta.outputs.apk }}.sha256
 
       - name: Remove the decoded keystore
         if: ${{ always() }}
@@ -640,10 +640,39 @@ jobs:
           name: ${{ inputs.app }}-apk
           path: ${{ inputs.out }}
 
+      - name: Verify the downloaded APK
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ needs.build.outputs.version }}
+          MODE: ${{ inputs.mode }}
+          OUT_IN: ${{ inputs.out }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          EXPECTED_SIZE: ${{ needs.build.outputs.size }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = release ]; then
+            apk="$OUT_IN/${APP}-${VERSION}.apk"
+          else
+            apk="$OUT_IN/${APP}-${VERSION}-debug.apk"
+          fi
+          [ -f "$apk" ] || { echo "no APK at $apk"; exit 1; }
+          got_sha="$(sha256sum "$apk" | awk '{print $1}')"
+          got_size="$(stat -c %s "$apk")"
+          if [ "$got_sha" != "$EXPECTED_SHA256" ]; then
+            echo "APK sha256 mismatch: expected $EXPECTED_SHA256, got $got_sha" >&2
+            exit 1
+          fi
+          if [ "$got_size" != "$EXPECTED_SIZE" ]; then
+            echo "APK size mismatch: expected $EXPECTED_SIZE, got $got_size" >&2
+            exit 1
+          fi
+          echo "Verified $apk: $got_size bytes, sha256 $got_sha"
+
       - name: Build the release body
         id: notes
         env:
           APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
           VERSION: ${{ needs.build.outputs.version }}
           VERSION_CODE: ${{ needs.build.outputs.version_code }}
           APK: ${{ needs.build.outputs.apk }}
@@ -655,7 +684,11 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          asset="$(basename "$APK")"
+          if [ "$MODE" = release ]; then
+            asset="${APP}-${VERSION}.apk"
+          else
+            asset="${APP}-${VERSION}-debug.apk"
+          fi
           notes="$RUNNER_TEMP/release-notes.md"
           if [ -n "$NOTES_FILE_IN" ] && [ -f "$NOTES_FILE_IN" ]; then
             sed -e "s/@APK_SIZE@/${APK_SIZE}/g" \
@@ -689,6 +722,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
           VERSION: ${{ needs.build.outputs.version }}
           COMMIT: ${{ needs.build.outputs.commit }}
           OUT_IN: ${{ inputs.out }}
@@ -700,8 +734,12 @@ jobs:
         run: |
           set -euo pipefail
           tag="${RELEASE_TAG_IN:-v$VERSION}"
-          apk="$(find "$OUT_IN" -maxdepth 1 -name '*.apk' -type f | head -n 1)"
-          [ -n "$apk" ] && [ -f "$apk" ] || { echo "no APK found in $OUT_IN"; exit 1; }
+          if [ "$MODE" = release ]; then
+            apk="$OUT_IN/${APP}-${VERSION}.apk"
+          else
+            apk="$OUT_IN/${APP}-${VERSION}-debug.apk"
+          fi
+          [ -f "$apk" ] || { echo "no APK at $apk"; exit 1; }
           args=(--app "$APP" --version "$VERSION" --tag "$tag" --file "$apk"
                 --notes-file "$NOTES_FILE" --update-existing --target "$COMMIT")
           [ -n "$RELEASE_TITLE_IN" ] && args+=(--title "$RELEASE_TITLE_IN")
