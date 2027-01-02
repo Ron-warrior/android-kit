@@ -39,8 +39,9 @@ Parashurama:
   `versionCode = base * 1000000 + run_number`), caching, APK build, optional
   `post-build` checks, release readiness, artifact upload in a read-only
   `build` job, and a separate `publish` job (`contents: write`, `main` only)
-  that checks out the exact built commit, attaches the APK to a release whose
-  tag targets that commit, and writes provenance (commit, run, version, asset,
+  that checks out the exact built commit, verifies the downloaded APK matches
+  the build metadata SHA-256 and size, attaches the APK to a release whose tag
+  targets that commit, and writes provenance (commit, run, version, asset,
   size, SHA-256) into the release body. Outputs `version`, `version_code`,
   `apk`, `sha256`, `size`, `commit` and `new_release`.
 - CI runs `tests/selftest.sh` on pushes and pull requests.
@@ -49,10 +50,12 @@ Parashurama:
 
 Round 9 code + test commits:
 `403d0b9f87aae351ada41d60839ba4fd1d850495` (workflow/version/publish),
-`48a7ac966530d637fc9a499d340652f1859ab2d2` (selftest) and
+`48a7ac966530d637fc9a499d340652f1859ab2d2` (selftest),
 `511faeb67a4b0f30d563d162653c9062029d504f` (restored executable mode on
-`bin/version.sh` and `bin/apk-publish.sh`). All four apps pin
-`511faeb67a4b0f30d563d162653c9062029d504f`.
+`bin/version.sh` and `bin/apk-publish.sh`) and
+`d06b449f226b9bdf399850695674f10378fd8f85` (upload only the exact APK, verify
+its digest before publishing, derive the asset name from app and version).
+All four apps pin `d06b449f226b9bdf399850695674f10378fd8f85`.
 
 `bash tests/selftest.sh` passes locally (14 `ok:` checks), including
 four-part `set --code`, `--target` on publish, no `--target` on edit, and
@@ -61,17 +64,17 @@ main-only publish and `--target "$COMMIT"`.
 
 ## Round 9 app pins and heads
 
-- rusk `main` `0d49f7845315652b53affd69b1269dc84505bf66`: single
+- rusk `main` `f521aea85c077798840155bc1d65ec931097cca2`: single
   `android-apk.yml` on push main/workflow_dispatch, auto-version, publish on
-  main; `release-apk.yml` deleted; kit pin, kit-check, README docs updated.
-- glint `main` `d68a904cc708f56d6ca030985cf53cdf81c9fad6`: `build.yml` on push
+  main; `release-apk.yml` deleted; kit pin, kit-check updated.
+- glint `main` `848c85576747996be66be267e0d3240655897ae3`: `build.yml` on push
   main/workflow_dispatch, auto-version, publish on main; `release.yml` and
-  `publish.yml` deleted; kit pin and docs updated.
-- PocoCast `main` `5a0045eb1251c7b8f19b7853f588becc4498ae8d`: `build.yml` on push
-  main/workflow_dispatch, auto-version, publish on main; kit pin/docs updated.
-- Parashurama `main` `f2f709239a6b53b0e41cef1e3c3fc4b5eb63a7da`: `android.yml`
+  `publish.yml` deleted; kit pin and kit-check updated.
+- PocoCast `main` `dfb60aaab23afec0abfc9d1590b8abc626977478`: `build.yml` on push
+  main/workflow_dispatch, auto-version, publish on main; kit pin updated.
+- Parashurama `main` `2bdda5714274a50e22037cd3a6e064bdfbb3c5ab`: `android.yml`
   on push main/workflow_dispatch, auto-version, post-build ABI check, publish
-  on main as prerelease targeting the built commit; kit pin/docs updated.
+  on main as prerelease targeting the built commit; kit pin updated.
 
 ## Historical state
 

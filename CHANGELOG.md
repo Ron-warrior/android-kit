@@ -17,7 +17,13 @@ Notable changes to android-kit, by round.
 - `version.sh`: `set` accepts four-part versions and `--code N`.
 - Restored executable mode (`100755`) on `bin/version.sh` and
   `bin/apk-publish.sh` in `511faeb67a4b0f30d563d162653c9062029d504f`.
-- All four apps re-pinned to `511faeb67a4b0f30d563d162653c9062029d504f` and
+- Workflow `d06b449f226b9bdf399850695674f10378fd8f85`: upload only the exact
+  built APK and its `.sha256` file, verify the downloaded APK's SHA-256 and
+  size against the build metadata before publishing, derive the provenance
+  asset name from the app and version instead of a masked job output, and
+  select the exact APK file to publish. This fixes rusk uploading a tracked
+  older `dist/rusk-0.2.0.apk` and empty asset names in rusk/glint bodies.
+- All four apps re-pinned to `d06b449f226b9bdf399850695674f10378fd8f85` and
   publish on every push to `main`.
 
 ## Round 5 - 2027-01-01

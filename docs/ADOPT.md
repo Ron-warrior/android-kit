@@ -64,9 +64,9 @@ bash bin/apk-build.sh --help >/dev/null
 
 | Adopter | Current pin |
 | --- | --- |
-| rusk | `511faeb67a4b0f30d563d162653c9062029d504f` |
-| glint | `511faeb67a4b0f30d563d162653c9062029d504f` |
-| PocoCast | `511faeb67a4b0f30d563d162653c9062029d504f` |
-| Parashurama | `511faeb67a4b0f30d563d162653c9062029d504f` |
+| rusk | `d06b449f226b9bdf399850695674f10378fd8f85` |
+| glint | `d06b449f226b9bdf399850695674f10378fd8f85` |
+| PocoCast | `d06b449f226b9bdf399850695674f10378fd8f85` |
+| Parashurama | `d06b449f226b9bdf399850695674f10378fd8f85` |
 
 All four apps pin their workflow call, kit checkout and local wrapper at the same commit, and publish a new auto-versioned APK on every push to `main`.

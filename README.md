@@ -8,7 +8,7 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
-Used by: rusk, glint, PocoCast and Parashurama at 511faeb67a4b0f30d563d162653c9062029d504f. Every main push auto-versions the APK and publishes it with commit, size and SHA-256 provenance.
+Used by: rusk, glint, PocoCast and Parashurama at d06b449f226b9bdf399850695674f10378fd8f85. Every main push auto-versions the APK and publishes it with commit, size and SHA-256 provenance.
 
 ## Kits
 
@@ -25,7 +25,7 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
 
    ```sh
    git clone https://github.com/Ron-warrior/android-kit /tmp/android-kit
-   git -C /tmp/android-kit checkout 511faeb67a4b0f30d563d162653c9062029d504f
+   git -C /tmp/android-kit checkout d06b449f226b9bdf399850695674f10378fd8f85
    ```
 
 2. From your app repository root, build the release APK:
@@ -54,7 +54,7 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
    the first release, replace `--first-release` with
    `--last-release-tag vX.Y.Z`; add `--allow-rebuild-current` to rebuild an
    existing version. In CI, call
-   `Ron-warrior/android-kit/.github/workflows/android-release.yml@511faeb67a4b0f30d563d162653c9062029d504f`
+   `Ron-warrior/android-kit/.github/workflows/android-release.yml@d06b449f226b9bdf399850695674f10378fd8f85`
    with `app: MyApp`, `mode: release`, `publish: true` and `auto-version: true`
    so each run stamps a unique `<versionName>.<run number>` and publishes on
    main only.
@@ -94,10 +94,11 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
   optionally stamps a per-run version (`auto-version`), builds, runs optional
   `post-build` checks and release readiness, and uploads an artifact in a
   least-privilege `contents: read` build job. On `main`, a separate publish job
-  with `contents: write` checks out the built commit, attaches the APK to a
-  release whose tag targets that commit, and adds commit, run id, version,
-  size and SHA-256 provenance to the body. Outputs `version`, `version_code`,
-  `apk`, `sha256`, `size` and `commit`.
+  with `contents: write` checks out the built commit, verifies the downloaded
+  APK matches the build SHA-256 and size, attaches the APK to a release whose
+  tag targets that commit, and adds commit, run id, version, asset, size and
+  SHA-256 provenance to the body. Outputs `version`, `version_code`, `apk`,
+  `sha256`, `size` and `commit`.
 - `tests/selftest.sh` - tests that need no Android tools, JDK, Rust or `gh`.
   Fake toolchains on `PATH` exercise builds, multi-ABI, naming, checksums,
   signing env handling, secret redaction, APK verification, release readiness
@@ -353,8 +354,9 @@ release. `post-build` is a shell script run after APK metadata is recorded
 (with `APK_PATH`, `APK_SHA256`, `APK_SIZE`, `VERSION`, `VERSION_CODE` and
 `SOURCE_SHA` in the environment). Release bodies can use the placeholders
 `@APK_SIZE@`, `@APK_SHA256@`, `@COMMIT_SHA@`, `@VERSION@` and `@RUN_ID@`; a
-`## Build provenance` block naming the built commit, run, version, size and
-SHA-256 is always appended.
+`## Build provenance` block naming the built commit, run, version, asset,
+size and SHA-256 is always appended. The publish job verifies the downloaded
+APK's SHA-256 and size against the build metadata before publishing.
 Secrets are
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`
 (all optional with `signing: auto`). The workflow passes
