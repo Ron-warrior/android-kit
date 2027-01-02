@@ -73,20 +73,24 @@ bash bin/apk-build.sh --help >/dev/null
 Pin files: `scripts/android-kit.sh` (wrapper pin) and `.github/workflows/kit-check.yml`.
 Pin script: `scripts/kit-pin.sh`.
 
+## New app template
+
+Copy the four files from [TEMPLATE.md](TEMPLATE.md) and replace the named
+placeholders.
+
 | Kit | Version | Tag | Head commit |
 | --- | --- | --- | --- |
 | android-kit | 0.2.0 | `v0.2.0` | `7eda716a0187f5f9635f55bb82f564a25862c7a1` |
 
 | Adopter | Current pin | Kind |
 | --- | --- | --- |
-| rusk | `d06b449f226b9bdf399850695674f10378fd8f85` | commit |
-| glint | `d06b449f226b9bdf399850695674f10378fd8f85` | commit |
+| rusk | `v0.2.0` | tag |
+| glint | `v0.2.0` | tag |
 | PocoCast | `v0.2.0` | tag |
-| Parashurama | `d06b449f226b9bdf399850695674f10378fd8f85` | commit |
+| Parashurama | `v0.2.0` | tag |
 
-PocoCast demonstrates the tag pin in its kit-check, build workflow and wrapper
-script. The other apps keep their commit pins and can switch to
-`kit_ref: v0.2.0` without changing the kit code.
+All adopters pin android-kit at `v0.2.0` in their kit-check workflow, build
+workflow and wrapper script.
 
 ## Release sync guard
 
