@@ -1,6 +1,6 @@
 # android-kit state
 
-Updated: 2027-01-02 (round 15)
+Updated: 2027-01-02 (round 16)
 
 ## What it does
 
@@ -45,19 +45,24 @@ Parashurama:
   size, SHA-256) into the release body. Outputs `version`, `version_code`,
   `apk`, `sha256`, `size`, `commit` and `new_release`.
 - `.github/workflows/kit-check.yml`: reusable check that accepts a tag pin
-  (`kit_ref`, for example `v0.3.0`) or a 40-character commit pin (`kit_commit`),
+  (`kit_ref`, for example `v0.4.0`) or a 40-character commit pin (`kit_commit`),
   validates the pin against the newest kit tag line, checks out android-kit and
   verifies the checkout.
 - `.github/workflows/release-sync.yml` and `bin/release-sync.sh`: shared
   read-only release sync guard for app and kit mode.
-- `.github/workflows/kit-release-sync.yml`: six-hour kit guard for tag `v0.3.0`.
+- `.github/workflows/kit-release-sync.yml`: six-hour kit guard for tag `v0.4.0`.
+- `tools/kit-upgrade.sh`: one-command pin upgrade with `--check` and `--help`;
+  rewrites the pin file, pin script, callers and README, prints the diff.
+- `tools/kit-doctor.sh`: table of app, pinned kit version, newest kit version,
+  behind/current, and pin script/caller agreement for a folder of app
+  checkouts; `--check` exits non-zero when any app is behind or out of sync.
 - CI runs `tests/selftest.sh` on pushes and pull requests.
 
 ## Current revision and tests
 
-Current release: `v0.3.0`, annotated tag object
-`a1da65643fc285b3f6440510bd1423adab571f4f` on tag target
-`20c00c867ec26fcbdc9c8e47d6706c08bb8f9668`; tag-head CI run `53251206797` is
+Current release: `v0.4.0`, annotated tag object
+`e64d44446037e4dfa4e4d2254b1ea7e73a0d18af` on tag target
+`c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`; tag-head CI run `53264884189` is
 green.
 Adopters and current pins are in `docs/ADOPT.md`. `RELEASES.md` lists the
 version history. `bash tests/selftest.sh` runs the kit self-tests.
@@ -65,7 +70,7 @@ version history. `bash tests/selftest.sh` runs the kit self-tests.
 ## Earlier rounds
 
 Earlier rounds are recorded in git history and the Round 1-10 reports. The
-kit guard checks that tag `v0.3.0` still targets its tag commit.
+kit guard checks that tag `v0.4.0` still targets its tag commit.
 
 ## Round 13 (2027-01-02)
 
@@ -154,3 +159,53 @@ kit guard checks that tag `v0.3.0` still targets its tag commit.
   printed `android-kit v0.3.0`; Kit check run `53264067757` green. Branch
   deleted. No new tag cut; newest tag remains `v0.3.0`.
 - Updated `RELEASES.md` and this `STATE.md` for Round 15.
+
+## Round 16 (2027-01-02)
+
+- Cut annotated tag `v0.4.0` (tag object
+  `e64d44446037e4dfa4e4d2254b1ea7e73a0d18af`) on commit
+  `c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`, which holds
+  `tools/kit-upgrade.sh`, `docs/KITS-INDEX.md`, the README "One-command
+  upgrade" section, `docs/UPGRADE.md` and the kit-check version guard.
+  GitHub release `v0.4.0` (id `507349277`) has no assets. Tag-head CI run
+  `53264884189` is green.
+- Release notes list what changed since `v0.3.0`, the three-line caller
+  snippet, the head commit, the green CI run, and the one-line upgrade
+  command `tools/kit-upgrade.sh <app-repo>`.
+- Added `tools/kit-doctor.sh` (executable): takes a folder of app checkouts,
+  prints table `APP PINNED NEWEST STATUS AGREE` (app, pinned kit version,
+  newest kit version, behind/current, pin script and both callers agree),
+  and supports `--check` (exits non-zero when any app is behind or out of
+  sync). Added to `tests/selftest.sh`; `bash tests/selftest.sh` passes and
+  prints `ok: kit-doctor`.
+- Moved all four adopters to `v0.4.0` with the kit tool itself from the exact
+  `v0.4.0` checkout (`work/r16/kits/android-kit/tools/kit-upgrade.sh`); logs
+  in `work/r16/logs/*android-kit.log`. No tool bug found.
+  - rusk `d09b9a798b796b9f418bfe5c3c46fc659978be0c`: Kit check `53267020000`
+    green; Android APK build/publish `53267020051` green; release-sync guard
+    `53267901946` green.
+  - glint `46820e1d19e0212fabc61fc989245b4f4a40d2cd`: Kit check `53267020240`
+    green; build `53267020296` green; release-sync guard `53267901784` green.
+  - Parashurama `6ea84c11603fc53602f49b2532c4b3aca05b9028`: Kit check
+    `53267019657` green; Android APK build/publish `53267019570` green;
+    release-sync guard `53267901774` green.
+  - PocoCast `01a17d2b8c3340c1a34cfcb8dc0893f9a2601283`: Kit check
+    `53267020323` green; Build APK `53267020398` green; release-sync guard
+    `53267901880` green.
+  - Kit-check logs for all four show `Uses:
+    Ron-warrior/android-kit/.github/workflows/kit-check.yml@refs/tags/v0.4.0
+    (e64d44446037e4dfa4e4d2254b1ea7e73a0d18af)`, `pinned android-kit tag:
+    v0.4.0`, and `checked out commit:
+    c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`.
+- Doctor proof on the real multi-app copies in
+  `work/r16/doctor-proof/apps`: table showed Parashurama, PocoCast, glint and
+  rusk all `v0.4.0 v0.4.0 current yes`, exit 0, `--check` exit 0. Rolled
+  PocoCast back to `v0.3.0` with the tool; table showed `PocoCast v0.3.0
+  v0.4.0 behind yes` and `--check` exited 1. Reverted PocoCast to `v0.4.0`
+  with the tool; table showed all current and `--check` exited 0. Logs
+  `work/r16/doctor-proof/pococsast-v030-upgrade.log` and
+  `pococsast-v040-revert.log`.
+- Required-check gap on rusk and Parashurama left untouched for Rohan to
+  decide.
+- Updated `docs/ADOPT.md`, `RELEASES.md`, `STATE.md` and `docs/KITS-INDEX.md`
+  for `v0.4.0`.

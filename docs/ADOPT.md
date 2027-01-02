@@ -2,8 +2,8 @@
 
 ## Pin
 
-Pin android-kit to the `v0.3.0` tag or a full 40-character commit.
-Tag `v0.3.0` targets commit `20c00c867ec26fcbdc9c8e47d6706c08bb8f9668`.
+Pin android-kit to the `v0.4.0` tag or a full 40-character commit.
+Tag `v0.4.0` targets commit `c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`.
 Use the same pin everywhere the app records its android-kit pin, including the
 workflow input below.
 
@@ -16,9 +16,9 @@ git ls-remote https://github.com/Ron-warrior/android-kit refs/heads/main
 Call the reusable `kit-check` workflow from the app repository:
 
 ```yaml
-uses: Ron-warrior/android-kit/.github/workflows/kit-check.yml@v0.3.0
+uses: Ron-warrior/android-kit/.github/workflows/kit-check.yml@v0.4.0
 with:
-  kit_ref: v0.3.0
+  kit_ref: v0.4.0
 ```
 
 `adopter_repo` is optional; the workflow uses the caller repository when it is
@@ -39,15 +39,15 @@ permissions:
 
 jobs:
   kit-check:
-    uses: Ron-warrior/android-kit/.github/workflows/kit-check.yml@v0.3.0
+    uses: Ron-warrior/android-kit/.github/workflows/kit-check.yml@v0.4.0
     with:
-      kit_ref: v0.3.0
+      kit_ref: v0.4.0
       adopter_repo: Ron-warrior/<your-repo>
 ```
 
 Inputs:
 
-- `kit_ref`: version tag to check out, for example `v0.3.0`.
+- `kit_ref`: version tag to check out, for example `v0.4.0`.
 - `kit_commit`: full 40-character lowercase hex commit (alternative to `kit_ref`).
 - `adopter_repo`: adopter repository path (optional; defaults to the caller repo).
 
@@ -72,6 +72,13 @@ bash bin/apk-build.sh --help >/dev/null
 2. Set `kit_ref` (or `kit_commit`) in `.github/workflows/kit-check.yml` to the same pin.
 3. Push and confirm the `Kit check` workflow is green.
 
+Use the kit tool for the move: `tools/kit-upgrade.sh <app-repo> [tag]` rewrites
+the pins and callers and prints the diff; add `--check` to test without
+changes. To check a folder of app checkouts, run `tools/kit-doctor.sh <folder>`;
+it prints app, pinned version, newest version, behind/current and whether the
+pin script and both callers agree. `tools/kit-doctor.sh --check <folder>` exits
+non-zero when any app is behind or out of sync.
+
 Pin files: `scripts/android-kit.sh` (wrapper pin) and `.github/workflows/kit-check.yml`.
 Pin script: `scripts/kit-pin.sh`.
 
@@ -82,27 +89,27 @@ placeholders.
 
 | Kit | Version | Tag | Head commit |
 | --- | --- | --- | --- |
-| android-kit | 0.3.0 | `v0.3.0` | `20c00c867ec26fcbdc9c8e47d6706c08bb8f9668` |
+| android-kit | 0.4.0 | `v0.4.0` | `c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589` |
 
 | Adopter | Current pin | Kind |
 | --- | --- | --- |
-| rusk | `v0.3.0` | tag |
-| glint | `v0.3.0` | tag |
-| PocoCast | `v0.3.0` | tag |
-| Parashurama | `v0.3.0` | tag |
+| rusk | `v0.4.0` | tag |
+| glint | `v0.4.0` | tag |
+| PocoCast | `v0.4.0` | tag |
+| Parashurama | `v0.4.0` | tag |
 
-All adopters pin android-kit at `v0.3.0` in their kit-check workflow, build
+All adopters pin android-kit at `v0.4.0` in their kit-check workflow, build
 workflow and wrapper script.
 
 ## Release sync guard
 
 `.github/workflows/kit-release-sync.yml` runs every six hours and on manual
 `workflow_dispatch`. It calls the shared android-kit release guard in kit mode.
-It fails when release tag `v0.3.0` no longer targets
-`20c00c867ec26fcbdc9c8e47d6706c08bb8f9668`, when the tag target is not in
+It fails when release tag `v0.4.0` no longer targets
+`c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`, when the tag target is not in
 `main` history, or when `main` CI has a red check.
 
 Read the failure from the `::error::release-sync:` lines in the job log or the
-job summary. To fix a moved tag, restore `v0.3.0` to
-`20c00c867ec26fcbdc9c8e47d6706c08bb8f9668`. To move the pin, update the pin
+job summary. To fix a moved tag, restore `v0.4.0` to
+`c3a6c9bc2ed94d29e99ae6a99fa5017e255fd589`. To move the pin, update the pin
 commit and the tag together, then update the adopter pins and docs.

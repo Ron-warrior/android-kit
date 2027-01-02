@@ -133,5 +133,147 @@ KIT_UPGRADE_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-upgrade.sh" "$tmp/up
 [ "$(bash "$tmp/up-app-explicit/scripts/kit-pin.sh")" = 'android-kit v0.2.0' ] || fail "kit-upgrade explicit target did not rewrite pin"
 ok "kit-upgrade"
 
+# ---- kit-doctor -----------------------------------------------------------
+sh -n "$ROOT/tools/kit-doctor.sh" || fail "syntax: tools/kit-doctor.sh"
+[ -x "$ROOT/tools/kit-doctor.sh" ] || fail "not executable: tools/kit-doctor.sh"
+sh "$ROOT/tools/kit-doctor.sh" --help | grep -q 'usage: tools/kit-doctor.sh' || fail "tool --help missing usage"
+
+doc="$tmp/doc-folder"
+mkdir -p "$doc"
+write_doc_app() {
+    _app=$1
+    _pin=$2
+    rm -rf "$_app"
+    mkdir -p "$_app/scripts" "$_app/.github/workflows"
+    cat > "$_app/scripts/android-kit.sh" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+ANDROID_KIT_REF="$_pin"
+printf 'android-kit %s\n' "\$ANDROID_KIT_REF"
+EOF
+    cat > "$_app/scripts/kit-pin.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+pin=$(sed -n 's/^ANDROID_KIT_REF="\([^"]*\)"$/\1/p' "$root/scripts/android-kit.sh" | head -n 1)
+[ -n "$pin" ] || exit 1
+printf 'android-kit %s\n' "$pin"
+EOF
+    for _wf in kit-check release-sync build; do
+        case "$_wf" in
+            kit-check)
+                cat > "$_app/.github/workflows/kit-check.yml" <<'EOF'
+name: Kit check
+jobs:
+  kit-check:
+    uses: Ron-warrior/android-kit/.github/workflows/kit-check.yml@PIN
+    with:
+      kit_ref: PIN
+EOF
+                ;;
+            release-sync)
+                cat > "$_app/.github/workflows/release-sync.yml" <<'EOF'
+name: Release sync guard
+jobs:
+  guard:
+    uses: Ron-warrior/android-kit/.github/workflows/release-sync.yml@PIN
+    with:
+      kit_ref: PIN
+EOF
+                ;;
+            build)
+                cat > "$_app/.github/workflows/build.yml" <<'EOF'
+name: Build
+jobs:
+  apk:
+    uses: Ron-warrior/android-kit/.github/workflows/android-release.yml@PIN
+    with:
+      kit-ref: "PIN"
+EOF
+                ;;
+        esac
+        sed -i "s/PIN/$_pin/g" "$_app/.github/workflows/$_wf.yml"
+    done
+}
+
+doc_snapshot() { ( cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum ); }
+
+mkdir -p "$doc/notes"
+write_doc_app "$doc/app-a" v0.2.0
+write_doc_app "$doc/app-b" v0.1.0
+before=$(doc_snapshot "$doc")
+
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc.out" ||
+    fail "kit-doctor failed on a valid folder"
+grep -q 'APP.*PINNED.*NEWEST.*STATUS.*AGREE' "$tmp/doc.out" || fail "kit-doctor table header missing"
+grep -Eq '^app-a[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+yes$' "$tmp/doc.out" ||
+    fail "kit-doctor did not mark app-a current and agreeing"
+grep -Eq '^app-b[[:space:]]+v0\.1\.0[[:space:]]+v0\.2\.0[[:space:]]+behind[[:space:]]+yes$' "$tmp/doc.out" ||
+    fail "kit-doctor did not mark app-b behind and agreeing"
+if grep -q '^notes' "$tmp/doc.out"; then
+    fail "kit-doctor listed a non-app folder"
+fi
+[ "$before" = "$(doc_snapshot "$doc")" ] || fail "kit-doctor changed files"
+
+if KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" --check "$doc" >"$tmp/doc-check.out" 2>&1; then
+    fail "kit-doctor --check passed with a behind app"
+fi
+[ "$before" = "$(doc_snapshot "$doc")" ] || fail "kit-doctor --check changed files"
+
+# Revert app-b to the newest tag; the whole folder is current and --check is green.
+write_doc_app "$doc/app-b" v0.2.0
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-all.out" ||
+    fail "kit-doctor failed after revert"
+grep -Eq '^app-b[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+yes$' "$tmp/doc-all.out" ||
+    fail "kit-doctor did not mark reverted app-b current"
+if grep -q 'behind' "$tmp/doc-all.out"; then
+    fail "kit-doctor still reports behind after revert"
+fi
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" --check "$doc" >/dev/null ||
+    fail "kit-doctor --check failed when every app is current"
+
+# Caller or pin disagreement is flagged, including both required callers.
+write_doc_app "$doc/app-c" v0.2.0
+sed -i 's#kit-check.yml@v0.2.0#kit-check.yml@v0.1.0#' "$doc/app-c/.github/workflows/kit-check.yml"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-c.out" ||
+    fail "kit-doctor failed on kit-check disagreement"
+grep -Eq '^app-c[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+no$' "$tmp/doc-c.out" ||
+    fail "kit-doctor did not flag kit-check caller disagreement"
+if KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" --check "$doc" >/dev/null 2>&1; then
+    fail "kit-doctor --check passed when kit-check caller disagrees"
+fi
+
+write_doc_app "$doc/app-c" v0.2.0
+sed -i 's/kit_ref: v0.2.0/kit_ref: v0.1.0/' "$doc/app-c/.github/workflows/release-sync.yml"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-c.out" ||
+    fail "kit-doctor failed on release-sync disagreement"
+grep -Eq '^app-c[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+no$' "$tmp/doc-c.out" ||
+    fail "kit-doctor did not flag release-sync caller disagreement"
+
+write_doc_app "$doc/app-c" v0.2.0
+sed -i 's/kit-ref: "v0.2.0"/kit-ref: "v0.1.0"/' "$doc/app-c/.github/workflows/build.yml"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-c.out" ||
+    fail "kit-doctor failed on build caller disagreement"
+grep -Eq '^app-c[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+no$' "$tmp/doc-c.out" ||
+    fail "kit-doctor did not flag build caller disagreement"
+
+write_doc_app "$doc/app-c" v0.2.0
+rm "$doc/app-c/.github/workflows/release-sync.yml"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-c.out" ||
+    fail "kit-doctor failed on missing caller"
+grep -Eq '^app-c[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+no$' "$tmp/doc-c.out" ||
+    fail "kit-doctor did not flag a missing caller"
+
+write_doc_app "$doc/app-c" v0.2.0
+sed -i 's/ANDROID_KIT_REF="v0.2.0"/ANDROID_KIT_REF="v0.1.0"/' "$doc/app-c/scripts/android-kit.sh"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" "$doc" >"$tmp/doc-c.out" ||
+    fail "kit-doctor failed on pin file disagreement"
+grep -Eq '^app-c[[:space:]]+v0\.1\.0[[:space:]]+v0\.2\.0[[:space:]]+behind[[:space:]]+no$' "$tmp/doc-c.out" ||
+    fail "kit-doctor did not flag pin file/caller disagreement"
+rm -rf "$doc/app-c"
+KIT_DOCTOR_REMOTE="$tmp/up-remote.git" sh "$ROOT/tools/kit-doctor.sh" --check "$doc" >/dev/null ||
+    fail "kit-doctor --check not green after cleanup"
+ok "kit-doctor"
+
 
 echo "android-kit selftest passed"
