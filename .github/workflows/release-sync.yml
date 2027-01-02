@@ -1,0 +1,85 @@
+name: Release sync guard
+
+# Read-only release drift guard. It checks GitHub data only (no build) and
+# finishes in a few seconds.
+#
+# App mode fails when the newest release is not built from the newest main
+# commit, the tag target differs, the release has no APK, the body asset name
+# is empty or does not match the APK, the body size or SHA-256 differs from the
+# attached APK, or main CI has a red check.
+#
+# Kit mode fails when the selected release tag does not point at the expected
+# kit-check pin commit, the pin is not in main history, or main CI is red.
+#
+# Call from an app or kit repository on a schedule and workflow_dispatch:
+#
+#   jobs:
+#     guard:
+#       uses: Ron-warrior/android-kit/.github/workflows/release-sync.yml@<sha>
+#       with:
+#         mode: app
+#         repo: Ron-warrior/rusk
+#         kit_ref: <sha>
+#
+# The caller needs permissions contents: read, checks: read and statuses: read.
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: app or kit
+        required: false
+        type: string
+        default: app
+      repo:
+        description: Repository to check as OWNER/NAME
+        required: true
+        type: string
+      release_tag:
+        description: Optional release tag to check instead of the newest release
+        required: false
+        type: string
+        default: ""
+      expected_commit:
+        description: Kit-check pinned commit (required in kit mode)
+        required: false
+        type: string
+        default: ""
+      kit_ref:
+        description: android-kit commit that supplies bin/release-sync.sh
+        required: false
+        type: string
+        default: main
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+
+jobs:
+  release-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      statuses: read
+    steps:
+      - name: Check out the guard script
+        uses: actions/checkout@v4
+        with:
+          repository: Ron-warrior/android-kit
+          ref: ${{ inputs.kit_ref }}
+          path: .release-sync
+          persist-credentials: false
+          sparse-checkout: bin/release-sync.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Check release sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUARD_MODE: ${{ inputs.mode }}
+          GUARD_REPO: ${{ inputs.repo }}
+          GUARD_TAG: ${{ inputs.release_tag }}
+          GUARD_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: bash .release-sync/bin/release-sync.sh
