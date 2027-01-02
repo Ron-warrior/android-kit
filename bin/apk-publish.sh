@@ -3,15 +3,16 @@
 #
 #   apk-publish.sh --app PocoCast --version 0.5.5 --tag v0.5.5 --file dist/PocoCast-0.5.5.apk \
 #                  [--title "PocoCast 0.5.5"] [--notes-file notes.md] [--draft] [--prerelease] \
-#                  [--update-existing]
+#                  [--update-existing] [--target REF]
 #
 # Uses the GitHub CLI (gh) and its GH_TOKEN environment. Creates the release
 # when the tag has none, then replaces the asset of the same name. With
 # --update-existing, an existing release also gets the supplied title/notes.
-# Prints the file size and SHA-256.
+# With --target, a newly created tag points at that commit instead of the
+# default branch. Prints the file size and SHA-256.
 set -euo pipefail
 
-APP="" VERSION="" TAG="" FILE="" TITLE="" TITLE_SET=0 NOTES_FILE="" DRAFT=0 PRERELEASE=0 UPDATE_EXISTING=0
+APP="" VERSION="" TAG="" FILE="" TITLE="" TITLE_SET=0 NOTES_FILE="" DRAFT=0 PRERELEASE=0 UPDATE_EXISTING=0 TARGET=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP=${2:?}; shift 2 ;;
@@ -23,7 +24,8 @@ while [ $# -gt 0 ]; do
         --draft) DRAFT=1; shift ;;
         --prerelease) PRERELEASE=1; shift ;;
         --update-existing) UPDATE_EXISTING=1; shift ;;
-        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+        --target) TARGET=${2:?}; shift 2 ;;
+        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -59,6 +61,7 @@ if gh release view "$TAG" >/dev/null 2>&1; then
     fi
 else
     args=(release create "$TAG" "$tmp/$ASSET" --title "$TITLE")
+    [ -n "$TARGET" ] && args+=(--target "$TARGET")
     if [ -n "$NOTES_FILE" ]; then
         args+=(--notes-file "$NOTES_FILE")
     else

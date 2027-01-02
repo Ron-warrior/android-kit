@@ -4,22 +4,22 @@
 #
 #   version.sh name  <gradle file>                 -> versionName (e.g. 0.3.5)
 #   version.sh code  <gradle file>                 -> versionCode (e.g. 7)
-#   version.sh bump  <patch|minor|major> <gradle file> [--cargo Cargo.toml] [--no-code]
-#   version.sh set   <x.y.z> <gradle file> [--cargo Cargo.toml] [--no-code]
+#   version.sh bump  <patch|minor|major> <gradle file> [--cargo Cargo.toml] [--no-code] [--code N]
+#   version.sh set   <x.y.z[.w]> <gradle file> [--cargo Cargo.toml] [--no-code] [--code N]
 #   version.sh check <gradle file> [--cargo Cargo.toml]
 #
 # bump/set rewrite versionName in place, preserving indentation, `=` (Kotlin)
 # or no `=` (Groovy) and the quote style. versionCode is incremented by one
-# unless --no-code is given. With --cargo, the [package] version in that
-# Cargo.toml is set to the new version too. stdout is only the resulting
-# version, so scripts can do `v=$(version.sh bump patch app/build.gradle)`.
+# unless --no-code or --code N is given. With --cargo, the [package] version
+# in that Cargo.toml is set to the new version too. stdout is only the
+# resulting version, so scripts can do `v=$(version.sh bump patch app/build.gradle)`.
 # check fails when the Cargo package version and versionName differ.
 set -euo pipefail
 
 usage() {
     echo "usage: version.sh name|code <gradle file>" >&2
-    echo "       version.sh bump <patch|minor|major> <gradle file> [--cargo Cargo.toml] [--no-code]" >&2
-    echo "       version.sh set <x.y.z> <gradle file> [--cargo Cargo.toml] [--no-code]" >&2
+    echo "       version.sh bump <patch|minor|major> <gradle file> [--cargo Cargo.toml] [--no-code] [--code N]" >&2
+    echo "       version.sh set <x.y.z[.w]> <gradle file> [--cargo Cargo.toml] [--no-code] [--code N]" >&2
     echo "       version.sh check <gradle file> [--cargo Cargo.toml]" >&2
     exit 2
 }
@@ -116,6 +116,7 @@ write_cargo_version() {
 # Parse options after the positional arguments.
 CARGO=""
 NO_CODE=0
+CODE=""
 GRADLE=""
 VERSION_ARG=""
 MODE=""
@@ -152,10 +153,22 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --cargo) CARGO=${2:?}; shift 2 ;;
         --no-code) NO_CODE=1; shift ;;
+        --code) CODE=${2:?}; shift 2 ;;
         --cargo=*) CARGO=${1#--cargo=}; shift ;;
+        --code=*) CODE=${1#--code=}; shift ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
+
+if [ -n "$CODE" ]; then
+    case "$CODE" in
+        ''|*[!0-9]*) echo "--code needs a non-negative integer, got: $CODE" >&2; exit 2 ;;
+    esac
+    if [ "$NO_CODE" -eq 1 ]; then
+        echo "--code and --no-code cannot be combined" >&2
+        exit 2
+    fi
+fi
 
 [ -f "$GRADLE" ] || { echo "no such file: $GRADLE" >&2; exit 1; }
 
@@ -196,8 +209,8 @@ EOF
     new="${major}.${minor}.${patch}"
 else
     new=$VERSION_ARG
-    if ! printf '%s\n' "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
-        echo "set needs a version like 1.2.3, got: $new" >&2
+    if ! printf '%s\n' "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.-]+)?$'; then
+        echo "set needs a version like 1.2.3 or 1.2.3.4, got: $new" >&2
         exit 2
     fi
 fi
@@ -205,7 +218,11 @@ fi
 old_code=$(read_code "$GRADLE")
 write_name "$GRADLE" "$new"
 if [ "$NO_CODE" -eq 0 ]; then
-    write_code "$GRADLE" "$((10#$old_code + 1))"
+    if [ -n "$CODE" ]; then
+        write_code "$GRADLE" "$((10#$CODE))"
+    else
+        write_code "$GRADLE" "$((10#$old_code + 1))"
+    fi
 fi
 if [ -n "$CARGO" ]; then
     write_cargo_version "$CARGO" "$new"
