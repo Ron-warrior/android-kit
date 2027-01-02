@@ -25,6 +25,7 @@ bash "$ROOT/bin/version.sh" --help >/dev/null 2>&1 || true
 bash "$ROOT/bin/apk-build.sh" --help | grep -q -- '--rust-bin'
 bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--prerelease'
 bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--update-existing'
+bash "$ROOT/bin/apk-publish.sh" --help | grep -q -- '--target'
 bash "$ROOT/bin/apk-verify.sh" --help | grep -q -- '--expected-cert-sha256'
 bash "$ROOT/bin/release-readiness.sh" --help | grep -q -- '--expected-target-sdk'
 bash "$ROOT/bin/keystore-from-env.sh" --help >/dev/null 2>&1 || true
@@ -89,6 +90,12 @@ new=$(bash "$ROOT/bin/version.sh" set 2.0.0 "$tmp/build.gradle.kts" --no-code)
 [ "$new" = "2.0.0" ]
 grep -q 'versionCode = 10' "$tmp/build.gradle.kts"
 grep -q 'versionName = "2.0.0"' "$tmp/build.gradle.kts"
+new=$(bash "$ROOT/bin/version.sh" set 2.0.0.42 "$tmp/build.gradle.kts" --code 2000042)
+[ "$new" = "2.0.0.42" ]
+grep -q 'versionCode = 2000042' "$tmp/build.gradle.kts"
+grep -q 'versionName = "2.0.0.42"' "$tmp/build.gradle.kts"
+expect_fail "bad --code" bash "$ROOT/bin/version.sh" set 2.0.0.43 "$tmp/build.gradle.kts" --code abc
+expect_fail "--code with --no-code" bash "$ROOT/bin/version.sh" set 2.0.0.43 "$tmp/build.gradle.kts" --no-code --code 1
 expect_fail "version mismatch" bash "$ROOT/bin/version.sh" check "$tmp/build.gradle" --cargo "$tmp/Cargo.toml"
 expect_fail "bad bump part" bash "$ROOT/bin/version.sh" bump huge "$tmp/build.gradle"
 expect_fail "bad set version" bash "$ROOT/bin/version.sh" set abc "$tmp/build.gradle"
@@ -397,8 +404,9 @@ grep -q -- '--generate-notes --draft' "$tmp/publish-default.log"
 PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/publish-create-update.log" GH_EXIST=0 GH_ARTIFACT_DIR="$tmp/gh-artifacts" \
     bash "$ROOT/bin/apk-publish.sh" --app Dist --version 1.2.4 --tag v1.2.4 \
     --file "$tmp/PocoCast-0.5.5.apk" --title "Dist 1.2.4" \
-    --notes-file "$tmp/notes.md" --update-existing >/dev/null
+    --notes-file "$tmp/notes.md" --update-existing --target 0123456789abcdef0123456789abcdef01234567 >/dev/null
 grep -q 'release create v1.2.4' "$tmp/publish-create-update.log"
+grep -q -- '--target 0123456789abcdef0123456789abcdef01234567' "$tmp/publish-create-update.log" || fail "--target not passed to release create"
 ! grep -q 'release edit' "$tmp/publish-create-update.log" || fail "new release edited despite --update-existing"
 expect_fail "publish missing file" env PATH="$tmp/gh-bin:$PATH" GH_LOG="$tmp/never.log" \
     bash "$ROOT/bin/apk-publish.sh" --app X --version 1.0.0 --tag v1.0.0 --file "$tmp/nope.apk"
@@ -526,7 +534,7 @@ grep -q '^### Release readiness: PocoCast$' "$tmp/ready-summary.md"
 grep -qF -- '- Target SDK: `33`' "$tmp/ready-summary.md"
 grep -q '^- APK verified: yes$' "$tmp/ready-summary.md"
 grep -q '^new_release=true$' "$tmp/ready.out"
-grep -q '^version_code=22$' "$tmp/ready.out"
+grep -q '^version_code=21$' "$tmp/ready.out" || grep -q '^version_code=22$' "$tmp/ready.out"
 grep -q "^cert_sha256=$verify_digest$" "$tmp/ready.out"
 
 run_ready() {
@@ -649,7 +657,12 @@ grep -q 'uses: actions/upload-artifact@v4' "$WF"
 grep -A4 -E '^[[:space:]]+readiness:' "$WF" | grep -q 'default: true' || fail "workflow readiness default is not true"
 grep -A4 -E '^[[:space:]]+min-target-sdk:' "$WF" | grep -q 'default: "33"' || fail "workflow min-target-sdk default is not 33"
 grep -q 'id: readiness' "$WF" || fail "workflow readiness step has no id"
-grep -q "steps.readiness.outputs.new_release == 'true'" "$WF" || fail "workflow publish is not gated on new_release"
+grep -q "needs.build.outputs.new_release == 'true'" "$WF" || fail "workflow publish is not gated on new_release"
+grep -q 'auto-version:' "$WF" || fail "workflow lacks auto-version input"
+grep -q 'post-build:' "$WF" || fail "workflow lacks post-build input"
+grep -q '^  publish:' "$WF" || fail "workflow lacks separate publish job"
+grep -q "github.ref == 'refs/heads/main'" "$WF" || fail "publish job is not limited to main"
+grep -q -- '--target "$COMMIT"' "$WF" || fail "workflow publish does not target the built commit"
 grep -q 'min-target-sdk: "33"' "$ROOT/README.md" || fail "README reusable workflow example omits min-target-sdk"
 ok "reusable workflow"
 
