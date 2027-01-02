@@ -3,6 +3,19 @@
 A kit pin is one tag everywhere. `kit-check` fails when the pinned tag is
 unknown, or when it is on an older major.minor line than the newest kit tag.
 
+## One-command upgrade
+
+From an android-kit checkout run:
+
+```sh
+tools/kit-upgrade.sh <app-repo>                # newest tag
+tools/kit-upgrade.sh --check <app-repo>        # report behind, change nothing
+tools/kit-upgrade.sh <app-repo> <target-tag>   # named tag
+```
+
+It writes the same files as the steps below and prints a diff. Use the manual
+steps to verify each file by hand.
+
 ## Three steps
 
 1. Set `ANDROID_KIT_REF` in `scripts/android-kit.sh` to the new tag, for
