@@ -5,12 +5,36 @@ on:
     inputs:
       kit_commit:
         description: 'android-kit commit to check out (40 lowercase hex characters)'
-        required: true
+        required: false
         type: string
+        default: ''
+      kit_ref:
+        description: 'android-kit version tag such as v0.2.0 (alternative to kit_commit)'
+        required: false
+        type: string
+        default: ''
       adopter_repo:
-        description: 'Adopter repository, for example Ron-warrior/rusk'
-        required: true
+        description: 'Adopter repository, for example Ron-warrior/rusk (optional)'
+        required: false
         type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      kit_commit:
+        description: 'android-kit commit pin (40 lowercase hex characters)'
+        required: false
+        type: string
+        default: ''
+      kit_ref:
+        description: 'android-kit version tag such as v0.2.0'
+        required: false
+        type: string
+        default: ''
+      adopter_repo:
+        description: 'Adopter repository (optional)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -22,38 +46,64 @@ jobs:
       - name: Validate inputs
         env:
           KIT_COMMIT: ${{ inputs.kit_commit }}
+          KIT_REF: ${{ inputs.kit_ref }}
           ADOPTER_REPO: ${{ inputs.adopter_repo }}
         run: |
           set -euo pipefail
-          if [ -z "$ADOPTER_REPO" ]; then
-            echo "::error::adopter_repo is required"
+          if [ -z "$KIT_COMMIT" ] && [ -z "$KIT_REF" ]; then
+            echo "::error::set kit_ref (tag such as v0.2.0) or kit_commit (40-character lowercase hex commit)"
             exit 1
           fi
-          if ! printf '%s\n' "$KIT_COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+          if [ -n "$KIT_COMMIT" ] && [ -n "$KIT_REF" ]; then
+            echo "::error::set only one of kit_ref or kit_commit"
+            exit 1
+          fi
+          if [ -n "$KIT_COMMIT" ] && ! [[ "$KIT_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::kit_commit must be a 40-character lowercase hex commit: $KIT_COMMIT"
             exit 1
           fi
+          if [ -n "$KIT_REF" ] && ! [[ "$KIT_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$ ]]; then
+            echo "::error::kit_ref must be a version tag such as v0.2.0: $KIT_REF"
+            exit 1
+          fi
+          if [ -z "$ADOPTER_REPO" ]; then
+            ADOPTER_REPO="$GITHUB_REPOSITORY"
+          fi
           echo "adopter repo: $ADOPTER_REPO"
-          echo "pinned kit commit: $KIT_COMMIT"
-      - name: Check out android-kit at pinned commit
+          if [ -n "$KIT_REF" ]; then
+            echo "pinned android-kit tag: $KIT_REF"
+          else
+            echo "pinned android-kit commit: $KIT_COMMIT"
+          fi
+      - name: Check out android-kit at pinned ref
         uses: actions/checkout@v4
         with:
           repository: Ron-warrior/android-kit
-          ref: ${{ inputs.kit_commit }}
+          ref: ${{ inputs.kit_ref || inputs.kit_commit }}
           path: kit
-      - name: Verify checked-out commit and run checks
+      - name: Verify checked-out ref and run checks
         env:
           KIT_COMMIT: ${{ inputs.kit_commit }}
+          KIT_REF: ${{ inputs.kit_ref }}
         run: |
           set -euo pipefail
           cd kit
-          want="$KIT_COMMIT"
           got="$(git rev-parse HEAD)"
-          echo "wanted kit commit: $want"
-          echo "checked out commit: $got"
-          if [ "$got" != "$want" ]; then
-            echo "::error::android-kit commit mismatch: expected $want, got $got"
-            exit 1
+          if [ -n "$KIT_REF" ]; then
+            tag_commit="$(git rev-parse -q --verify "refs/tags/${KIT_REF}^{commit}" 2>/dev/null || true)"
+            if [ -n "$tag_commit" ] && [ "$got" != "$tag_commit" ]; then
+              echo "::error::android-kit tag mismatch: $KIT_REF points at $tag_commit, got $got"
+              exit 1
+            fi
+            echo "pinned android-kit tag: $KIT_REF"
+            echo "checked out commit: $got"
+          else
+            echo "wanted kit commit: $KIT_COMMIT"
+            echo "checked out commit: $got"
+            if [ "$got" != "$KIT_COMMIT" ]; then
+              echo "::error::android-kit commit mismatch: expected $KIT_COMMIT, got $got"
+              exit 1
+            fi
           fi
           bash tests/selftest.sh
           bash bin/apk-build.sh --help >/dev/null
