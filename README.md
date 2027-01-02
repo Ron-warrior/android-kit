@@ -98,6 +98,12 @@ tags that exist.
 - `bin/apk-verify.sh` - find `apksigner` in the newest SDK build-tools folder,
   verify the APK, check an optional expected signer certificate SHA-256 digest,
   print the APK size/SHA-256 and append a markdown summary.
+- `bin/apk-sign.sh` - sign an unsigned release APK with `apksigner` using
+  keystore path, alias and passwords from `<PREFIX>_KEYSTORE_FILE`,
+  `<PREFIX>_KEY_ALIAS`, `<PREFIX>_KEYSTORE_PASSWORD` and optional
+  `<PREFIX>_KEY_PASSWORD`; verify the signature, print the APK SHA-256, check
+  `versionName`/`versionCode` against `bin/version.sh`, write in place or with
+  `--out`, and optionally run `adb install -r`. Passwords are never printed.
 - `bin/release-readiness.sh` - release gate before upload or publish: verifies
   the APK and its signer certificate (optional expected SHA-256), checks the
   Gradle `targetSdk` against an expected or minimum value, and requires
@@ -279,6 +285,26 @@ and writes `new_release=false` for the publish step. Failures print a clear
 reason and exit non-zero. `--github-output` writes `version_name`,
 `version_code`, `target_sdk`, `cert_sha256`, `last_version_code`,
 `new_release` and `result`.
+
+### Sign an unsigned release APK
+
+```sh
+RUSK_KEYSTORE_FILE=/secure/rusk.p12 RUSK_KEYSTORE_PASSWORD=... \
+RUSK_KEY_ALIAS=rusk RUSK_KEY_PASSWORD=... \
+bin/apk-sign.sh --apk dist/rusk-unsigned.apk \
+    --gradle-file android/app/build.gradle.kts --prefix RUSK \
+    [--out dist/rusk-signed.apk] [--ks-type PKCS12] [--install]
+```
+
+`bin/apk-sign.sh` reads the keystore path, alias and passwords from
+`<PREFIX>_KEYSTORE_FILE`, `<PREFIX>_KEY_ALIAS`, `<PREFIX>_KEYSTORE_PASSWORD`
+and optional `<PREFIX>_KEY_PASSWORD` (prefix defaults to `ANDROID`). It refuses
+an APK that already verifies, signs with `apksigner` through `env:` password
+references, verifies the signature, prints the APK size, APK SHA-256 and
+signer certificate SHA-256, and checks the signed APK's `versionName` and
+`versionCode` against `bin/version.sh` on the Gradle file. It writes in place
+unless `--out` is given; `--install` then runs `adb install -r`. Passwords are
+never printed, including on failure.
 
 ### Verify
 
