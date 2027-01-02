@@ -1,6 +1,6 @@
 # android-kit state
 
-Updated: 2027-01-02 (round 11)
+Updated: 2027-01-02 (round 13)
 
 ## What it does
 
@@ -63,3 +63,25 @@ version history. `bash tests/selftest.sh` runs the kit self-tests.
 
 Earlier rounds are recorded in git history and the Round 1-10 reports. The
 guard checks that tag `v0.2.0` still targets its kit-check pin commit.
+
+## Round 13 (2027-01-02)
+
+- `.github/workflows/kit-check.yml` now resolves the pinned ref and the
+  newest kit tag (`sort -V`). It fails loudly on an unknown pinned tag and
+  when the pin's major.minor line differs from the newest kit tag line; the
+  error names both the pinned ref and the newest kit tag. Examples:
+  `pinned ref v0.1.0 is far behind newest kit tag v0.2.0 (pinned line v0.1, newest line v0.2); upgrade with docs/UPGRADE.md`
+  and `unknown android-kit pinned ref v9.9.9 is not a known tag; newest kit tag is v0.2.0`.
+- `docs/UPGRADE.md` added with the exact three upgrade steps and the build
+  check for adopters.
+- Round 13 code commits: `5d73ec3c14355f759bb1d1adadc89954241a431f`
+  (`docs/UPGRADE.md`) and `73209b76296d48747a06fa6612f08122103dcb3f`
+  (`kit-check.yml` version guard).
+- Green runs on `73209b7`: CI `53249631831` success; `kit-check.yml` on
+  `main` `53249819159` success.
+- Failure proof runs on deleted test branch `test/kit-version-guard` at
+  `73209b7`: old pin `v0.1.0` run `53249834788` failure; unknown pin
+  `v9.9.9` run `53249834582` failure.
+- Adopters still call `kit-check.yml@v0.2.0`. The version guard is on `main`
+  after `v0.2.0`, so it applies to callers that pin a newer kit tag or
+  `main`, or once a new kit tag is cut. The `v0.2.0` tag is unchanged.
