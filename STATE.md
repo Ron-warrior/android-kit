@@ -48,9 +48,11 @@ Parashurama:
 ## Current revision and tests
 
 Round 9 code + test commits:
-`403d0b9f87aae351ada41d60839ba4fd1d850495` (workflow/version/publish) and
-`48a7ac966530d637fc9a499d340652f1859ab2d2` (selftest). All four apps pin
-`48a7ac966530d637fc9a499d340652f1859ab2d2`.
+`403d0b9f87aae351ada41d60839ba4fd1d850495` (workflow/version/publish),
+`48a7ac966530d637fc9a499d340652f1859ab2d2` (selftest) and
+`511faeb67a4b0f30d563d162653c9062029d504f` (restored executable mode on
+`bin/version.sh` and `bin/apk-publish.sh`). All four apps pin
+`511faeb67a4b0f30d563d162653c9062029d504f`.
 
 `bash tests/selftest.sh` passes locally (14 `ok:` checks), including
 four-part `set --code`, `--target` on publish, no `--target` on edit, and
@@ -59,15 +61,15 @@ main-only publish and `--target "$COMMIT"`.
 
 ## Round 9 app pins and heads
 
-- rusk `main` `284d1bb8be5d86ebe4e0701a16a18a6703bde71a`: single
+- rusk `main` `0d49f7845315652b53affd69b1269dc84505bf66`: single
   `android-apk.yml` on push main/workflow_dispatch, auto-version, publish on
   main; `release-apk.yml` deleted; kit pin, kit-check, README docs updated.
-- glint `main` `dad79d50c26c25deecf293755dfde77ccdf434ac`: `build.yml` on push
+- glint `main` `d68a904cc708f56d6ca030985cf53cdf81c9fad6`: `build.yml` on push
   main/workflow_dispatch, auto-version, publish on main; `release.yml` and
   `publish.yml` deleted; kit pin and docs updated.
-- PocoCast `main` `f695d32d4cfd813da4c0360da7cac086fcec8ccb`: `build.yml` on push
+- PocoCast `main` `5a0045eb1251c7b8f19b7853f588becc4498ae8d`: `build.yml` on push
   main/workflow_dispatch, auto-version, publish on main; kit pin/docs updated.
-- Parashurama `main` `bc65f69d219a29a62d56b19d2b2e583e2089dde6`: `android.yml`
+- Parashurama `main` `f2f709239a6b53b0e41cef1e3c3fc4b5eb63a7da`: `android.yml`
   on push main/workflow_dispatch, auto-version, post-build ABI check, publish
   on main as prerelease targeting the built commit; kit pin/docs updated.
 

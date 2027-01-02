@@ -15,7 +15,10 @@ Notable changes to android-kit, by round.
   `@APK_SIZE@`, `@APK_SHA256@` and `@RUN_ID@`.
 - `apk-publish.sh`: added `--target REF` (passed to `gh release create`).
 - `version.sh`: `set` accepts four-part versions and `--code N`.
-- All four apps re-pinned and publish on every push to `main`.
+- Restored executable mode (`100755`) on `bin/version.sh` and
+  `bin/apk-publish.sh` in `511faeb67a4b0f30d563d162653c9062029d504f`.
+- All four apps re-pinned to `511faeb67a4b0f30d563d162653c9062029d504f` and
+  publish on every push to `main`.
 
 ## Round 5 - 2027-01-01
 

@@ -8,7 +8,7 @@ x86_64) APK, names the release file `<App>-<version>.apk`, and prints its
 SHA-256. This repo holds that one set of scripts and one reusable GitHub
 Actions workflow so a fix lands in all of them.
 
-Used by: rusk, glint, PocoCast and Parashurama at 48a7ac966530d637fc9a499d340652f1859ab2d2. Every main push auto-versions the APK and publishes it with commit, size and SHA-256 provenance.
+Used by: rusk, glint, PocoCast and Parashurama at 511faeb67a4b0f30d563d162653c9062029d504f. Every main push auto-versions the APK and publishes it with commit, size and SHA-256 provenance.
 
 ## Kits
 
@@ -25,7 +25,7 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
 
    ```sh
    git clone https://github.com/Ron-warrior/android-kit /tmp/android-kit
-   git -C /tmp/android-kit checkout 48a7ac966530d637fc9a499d340652f1859ab2d2
+   git -C /tmp/android-kit checkout 511faeb67a4b0f30d563d162653c9062029d504f
    ```
 
 2. From your app repository root, build the release APK:
@@ -54,7 +54,7 @@ To add this kit's check to an app repository, follow [docs/ADOPT.md](docs/ADOPT.
    the first release, replace `--first-release` with
    `--last-release-tag vX.Y.Z`; add `--allow-rebuild-current` to rebuild an
    existing version. In CI, call
-   `Ron-warrior/android-kit/.github/workflows/android-release.yml@48a7ac966530d637fc9a499d340652f1859ab2d2`
+   `Ron-warrior/android-kit/.github/workflows/android-release.yml@511faeb67a4b0f30d563d162653c9062029d504f`
    with `app: MyApp`, `mode: release`, `publish: true` and `auto-version: true`
    so each run stamps a unique `<versionName>.<run number>` and publishes on
    main only.
