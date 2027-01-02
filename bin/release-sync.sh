@@ -95,13 +95,13 @@ HEAD_SHA="$(jq -r '.sha // empty' <<<"$head_json")"
 
 # Read the release (newest published release, or the selected tag).
 if [ -n "$TAG" ]; then
-    release_query='query($owner:String!,$name:String!,$tag:String!){ repository(owner:$owner,name:$name){ release(tagName:$tag){ tagName description isDraft isPrerelease createdAt publishedAt tag{target{oid}} assets(first:20){nodes{name size digest}} } } }'
+    release_query='query($owner:String!,$name:String!,$tag:String!){ repository(owner:$owner,name:$name){ release(tagName:$tag){ tagName description isDraft isPrerelease createdAt publishedAt tag{target{oid}} releaseAssets(first:20){nodes{name size digest}} } } }'
     release_raw="$(gh api graphql -f query="$release_query" -f owner="$OWNER" -f name="$NAME" -f tag="$TAG")" ||
         die "cannot read release $TAG of $REPO"
     RELEASE="$(jq -c '.data.repository.release // empty' <<<"$release_raw")"
     [ -n "$RELEASE" ] || die "release with tag $TAG was not found in $REPO"
 else
-    release_query='query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){ releases(first:10, orderBy:{field:CREATED_AT,direction:DESC}){ nodes{ tagName description isDraft isPrerelease createdAt publishedAt tag{target{oid}} assets(first:20){nodes{name size digest}} } } } }'
+    release_query='query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){ releases(first:10, orderBy:{field:CREATED_AT,direction:DESC}){ nodes{ tagName description isDraft isPrerelease createdAt publishedAt tag{target{oid}} releaseAssets(first:20){nodes{name size digest}} } } } }'
     release_raw="$(gh api graphql -f query="$release_query" -f owner="$OWNER" -f name="$NAME")" ||
         die "cannot read releases of $REPO"
     RELEASE="$(jq -c '[.data.repository.releases.nodes[]? | select(.isDraft | not)][0] // empty' <<<"$release_raw")"
@@ -200,7 +200,7 @@ else
         add_problem "release $TAG_NAME body has no SHA-256 line"
     fi
 
-    mapfile -t APK_NAMES < <(jq -r '.assets.nodes[]? | select((.name // "") | endswith(".apk")) | .name' <<<"$RELEASE")
+    mapfile -t APK_NAMES < <(jq -r '.releaseAssets.nodes[]? | select((.name // "") | endswith(".apk")) | .name' <<<"$RELEASE")
     APK_ASSET=""
     ASSET_NAME=""
     ASSET_SIZE=""
@@ -208,12 +208,12 @@ else
     if [ "${#APK_NAMES[@]}" -eq 0 ]; then
         add_problem "release $TAG_NAME has no APK asset"
     elif [ -n "$BODY_ASSET" ]; then
-        APK_ASSET="$(jq -c --arg n "$BODY_ASSET" '[.assets.nodes[]? | select(.name == $n and (.name | endswith(".apk")))] | .[0] // empty' <<<"$RELEASE")"
+        APK_ASSET="$(jq -c --arg n "$BODY_ASSET" '[.releaseAssets.nodes[]? | select(.name == $n and (.name | endswith(".apk")))] | .[0] // empty' <<<"$RELEASE")"
         if [ -z "$APK_ASSET" ]; then
             add_problem "release body names asset \`$BODY_ASSET\`, but that APK is not attached to release $TAG_NAME"
         fi
     elif [ "${#APK_NAMES[@]}" -eq 1 ]; then
-        APK_ASSET="$(jq -c --arg n "${APK_NAMES[0]}" '.assets.nodes[]? | select(.name == $n)' <<<"$RELEASE")"
+        APK_ASSET="$(jq -c --arg n "${APK_NAMES[0]}" '.releaseAssets.nodes[]? | select(.name == $n)' <<<"$RELEASE")"
     else
         add_problem "release $TAG_NAME body has no asset name and the release has ${#APK_NAMES[@]} APK assets"
     fi
