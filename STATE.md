@@ -1,6 +1,6 @@
 # android-kit state
 
-Updated: 2027-01-02 (round 9)
+Updated: 2027-01-02 (round 11)
 
 ## What it does
 
@@ -44,40 +44,22 @@ Parashurama:
   targets that commit, and writes provenance (commit, run, version, asset,
   size, SHA-256) into the release body. Outputs `version`, `version_code`,
   `apk`, `sha256`, `size`, `commit` and `new_release`.
+- `.github/workflows/kit-check.yml`: reusable check that accepts a tag pin
+  (`kit_ref`, for example `v0.2.0`) or a 40-character commit pin (`kit_commit`),
+  validates the pin, checks out android-kit and verifies the checkout.
+- `.github/workflows/release-sync.yml` and `bin/release-sync.sh`: shared
+  read-only release sync guard for app and kit mode.
+- `.github/workflows/kit-release-sync.yml`: six-hour kit guard for tag `v0.2.0`.
 - CI runs `tests/selftest.sh` on pushes and pull requests.
 
 ## Current revision and tests
 
-Round 9 code + test commits:
-`403d0b9f87aae351ada41d60839ba4fd1d850495` (workflow/version/publish),
-`48a7ac966530d637fc9a499d340652f1859ab2d2` (selftest),
-`511faeb67a4b0f30d563d162653c9062029d504f` (restored executable mode on
-`bin/version.sh` and `bin/apk-publish.sh`) and
-`d06b449f226b9bdf399850695674f10378fd8f85` (upload only the exact APK, verify
-its digest before publishing, derive the asset name from app and version).
-All four apps pin `d06b449f226b9bdf399850695674f10378fd8f85`.
+Current release: `v0.2.0`, tag target
+`7eda716a0187f5f9635f55bb82f564a25862c7a1`; CI run `53239488801` is green.
+Adopters and current pins are in `docs/ADOPT.md`. `RELEASES.md` lists the
+version history. `bash tests/selftest.sh` runs the kit self-tests.
 
-`bash tests/selftest.sh` passes locally (14 `ok:` checks), including
-four-part `set --code`, `--target` on publish, no `--target` on edit, and
-workflow assertions for auto-version, post-build, separate publish job,
-main-only publish and `--target "$COMMIT"`.
+## Earlier rounds
 
-## Round 9 app pins and heads
-
-- rusk `main` `f521aea85c077798840155bc1d65ec931097cca2`: single
-  `android-apk.yml` on push main/workflow_dispatch, auto-version, publish on
-  main; `release-apk.yml` deleted; kit pin, kit-check updated.
-- glint `main` `848c85576747996be66be267e0d3240655897ae3`: `build.yml` on push
-  main/workflow_dispatch, auto-version, publish on main; `release.yml` and
-  `publish.yml` deleted; kit pin and kit-check updated.
-- PocoCast `main` `dfb60aaab23afec0abfc9d1590b8abc626977478`: `build.yml` on push
-  main/workflow_dispatch, auto-version, publish on main; kit pin updated.
-- Parashurama `main` `2bdda5714274a50e22037cd3a6e064bdfbb3c5ab`: `android.yml`
-  on push main/workflow_dispatch, auto-version, post-build ABI check, publish
-  on main as prerelease targeting the built commit; kit pin updated.
-
-## Historical state
-
-Earlier rounds are recorded in git history and the Round 1-8 reports. The
-kit's `v0.1.0` tag remains at the Round 8 kit-check workflow commit; adopters
-call `kit-check.yml@v0.1.0` with `kit_commit` set to the Round 9 pin above.
+Earlier rounds are recorded in git history and the Round 1-10 reports. The
+guard checks that tag `v0.2.0` still targets its kit-check pin commit.
